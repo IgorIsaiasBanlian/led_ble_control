@@ -67,7 +67,9 @@
     <div class="note" style="text-align:center;margin:4px 0 14px">Ligue a placa e fique perto dela</div>
     <button id="bConnect" class="primary" style="width:100%">Conectar por Bluetooth</button>
     <div class="err" id="cerr"></div>
+    <button id="bAll" style="width:100%;margin-top:8px;display:none">Mostrar todos os dispositivos</button>
     <div class="note" id="compat"></div>
+    <div class="note" id="diag"></div>
   </div>
 </div>
 <div id="login" class="start">
@@ -318,8 +320,16 @@ function gatt(fn){
   chain = p.catch(() => {});
   return p;
 }
+// Navegadores como o Bluefy (iPhone) nem sempre têm os métodos novos de escrita
+function writeAck(c, data){ return c.writeValueWithResponse ? c.writeValueWithResponse(data) : c.writeValue(data); }
+function writeFast(c, data){ return c.writeValueWithoutResponse ? c.writeValueWithoutResponse(data) : c.writeValue(data); }
+// Texto de um erro, mesmo quando o navegador rejeita com um número ou texto solto
+function errText(e){
+  if(e && (e.name || e.message)) return (e.name || "Erro") + (e.message ? ": " + e.message : "");
+  return "código " + String(e);
+}
 function send(text){
-  return gatt(() => chr.cmd.writeValueWithResponse(enc.encode(text)));
+  return gatt(() => writeAck(chr.cmd, enc.encode(text)));
 }
 // Envia um comando e espera a resposta do tipo indicado
 function request(text, type, ms){
@@ -422,23 +432,43 @@ function showStart(msg){
   $("cerr").textContent = msg || "";
 }
 
-$("bConnect").onclick = async () => {
-  $("cerr").textContent = "";
+// all = false: só as placas deste projeto; all = true: lista tudo (para navegadores em que o filtro falha)
+async function connect(all){
+  const say = t => { $("cerr").textContent = t; };
+  say("Abrindo a lista de dispositivos...");
+  $("bAll").style.display = "none";
+  // se nada acontecer, avisa em vez de ficar mudo
+  const slow = setTimeout(() => {
+    say("O navegador ainda não respondeu. Se nenhuma lista apareceu, confira se o Bluetooth está ligado e permitido para este navegador nos Ajustes do aparelho.");
+    $("bAll").style.display = "";
+  }, 8000);
+  let chosen;
   try{
-    dev = await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    // precisa ser chamado direto no toque: nada de "await" antes
+    chosen = await navigator.bluetooth.requestDevice(all
+      ? {acceptAllDevices:true, optionalServices:[SVC]}
+      : {filters:[{services:[SVC]}]});
+    if(!chosen || !chosen.gatt) throw new Error("o navegador não devolveu um dispositivo");
   }catch(e){
-    if(e.name !== "NotFoundError") $("cerr").textContent = "Não foi possível abrir o Bluetooth: " + e.message;
+    say("Nenhum dispositivo escolhido (" + errText(e) + ").");
+    $("bAll").style.display = "";
     return;
-  }
+  }finally{ clearTimeout(slow); }
+  dev = chosen;
   dev.addEventListener("gattserverdisconnected", onGone);
   $("bConnect").disabled = true;
-  $("cerr").textContent = "Conectando...";
+  say("Conectando...");
   wantLink = true;
   for(let i = 0; i < 3; i++){                      // a 1ª conexão no Android às vezes falha: tenta de novo
-    try{ await link(); $("cerr").textContent = ""; return; }
-    catch(e){ if(i === 2) showStart("Não foi possível conectar. Chegue mais perto da placa e tente de novo."); else await sleepMs(600); }
+    try{ await link(); say(""); return; }
+    catch(e){
+      if(i === 2){ showStart("Não foi possível conectar (" + errText(e) + "). Chegue mais perto da placa e tente de novo."); $("bAll").style.display = ""; }
+      else await sleepMs(600);
+    }
   }
-};
+}
+$("bConnect").onclick = () => connect(false);
+$("bAll").onclick = () => connect(true);
 $("bDisc").onclick = () => showStart("");
 $("lback").onclick = () => showStart("");
 
@@ -568,7 +598,7 @@ function sendAudio(out){
   if(audioBusy || !chr) return;
   out[NB + 1] = heldBeat; heldBeat = 0;
   audioBusy = true;
-  gatt(() => chr.audio.writeValueWithoutResponse(out)).catch(() => {}).then(() => { audioBusy = false; });
+  gatt(() => writeFast(chr.audio, out)).catch(() => {}).then(() => { audioBusy = false; });
 }
 
 function audioTick(){
@@ -974,7 +1004,7 @@ async function otaRun(data, pass){
       const pkt = new Uint8Array(4 + len);
       new DataView(pkt.buffer).setUint32(0, at, true);
       pkt.set(data.subarray(at, at + len), 4);
-      try{ await gatt(() => chr.ota.writeValueWithoutResponse(pkt)); }
+      try{ await gatt(() => writeFast(chr.ota, pkt)); }
       catch(e){
         if(!dev.gatt.connected || ota.chunk <= 16) throw e;
         ota.chunk = ota.chunk > 182 ? 182 : 16;
@@ -1059,6 +1089,19 @@ $("bInfo").onclick = async () => {
 // ---------------------------- Início ----------------------------
 window.addEventListener("load", () => { if(!document.body.classList.contains("loading")) render(); });
 render();
+// Informações para diagnóstico, na tela inicial
+const PAGE_VERSION = "1.1";
+function diag(extra){ $("diag").textContent = "Página " + PAGE_VERSION + " · " + extra; }
+window.addEventListener("error", e => { $("cerr").textContent = "Erro na página: " + e.message; });
+window.addEventListener("unhandledrejection", e => { $("cerr").textContent = "Erro na página: " + errText(e.reason); });
+if(!navigator.bluetooth) diag("Web Bluetooth: ausente");
+else if(!navigator.bluetooth.getAvailability) diag("Web Bluetooth: presente");
+else{
+  diag("Web Bluetooth: presente, consultando...");
+  navigator.bluetooth.getAvailability()
+    .then(ok => diag(ok ? "Bluetooth disponível" : "Bluetooth indisponível: ligue o Bluetooth e permita o acesso a este navegador"))
+    .catch(e => diag("Web Bluetooth: presente (" + errText(e) + ")"));
+}
 if(!navigator.bluetooth){
   $("bConnect").disabled = true;
   $("compat").textContent = !window.isSecureContext
