@@ -195,10 +195,11 @@ window.addEventListener("error", function(e){
   var where = e.filename ? " [" + String(e.filename).split("/").pop() + ":" + e.lineno + ":" + e.colno + "]" : "";
   var stack = e.error && e.error.stack ? " | " + String(e.error.stack).slice(0, 300) : "";
   window.pageError = e.message + where + stack;
-  earlyShow("Erro na página: " + window.pageError);
+  if(window.console) console.log("Erro na página:", window.pageError);
+  earlyShow("Algo deu errado ao carregar a página. Feche o navegador, abra o link de novo e, se continuar, atualize a página.");
 });
 document.getElementById("bConnect").addEventListener("click", function(){
-  if(!window.mainRan) earlyShow("O script principal não iniciou. " + (window.pageError || "Sem erro registrado.") + " | iOS: " + navigator.userAgent.replace(/^.*?\(/, "(").slice(0, 60));
+  if(!window.mainRan) earlyShow("A página não terminou de carregar. Feche o navegador, abra o link de novo e, se continuar, atualize a página.");
 });
 </script>
 <script>
@@ -458,7 +459,7 @@ async function connect(all){
   $("bAll").style.display = "none";
   // se nada acontecer, avisa em vez de ficar mudo
   const slow = setTimeout(() => {
-    say("O navegador ainda não respondeu. Se nenhuma lista apareceu, confira se o Bluetooth está ligado e permitido para este navegador nos Ajustes do aparelho.");
+    say("A lista de dispositivos não apareceu. Confira se o Bluetooth está ligado e permitido para este navegador nos Ajustes do aparelho.");
     $("bAll").style.display = "";
   }, 8000);
   let chosen;
@@ -469,7 +470,9 @@ async function connect(all){
       : {filters:[{services:[SVC]}]});
     if(!chosen || !chosen.gatt) throw new Error("o navegador não devolveu um dispositivo");
   }catch(e){
-    say("Nenhum dispositivo escolhido (" + errText(e) + ").");
+    if(window.console) console.log("requestDevice:", errText(e));
+    const cancelled = e && e.name === "NotFoundError";   // a pessoa fechou a lista: não é erro
+    say(cancelled ? "" : "Não foi possível abrir a lista de dispositivos. Confira se o Bluetooth está ligado e tente de novo.");
     $("bAll").style.display = "";
     return;
   }finally{ clearTimeout(slow); }
@@ -481,7 +484,7 @@ async function connect(all){
   for(let i = 0; i < 3; i++){                      // a 1ª conexão no Android às vezes falha: tenta de novo
     try{ await link(); say(""); return; }
     catch(e){
-      if(i === 2){ showStart("Não foi possível conectar (" + errText(e) + "). Chegue mais perto da placa e tente de novo."); $("bAll").style.display = ""; }
+      if(i === 2){ { if(window.console) console.log("conexão:", errText(e)); showStart("Não foi possível conectar. Chegue mais perto da placa e tente de novo."); } $("bAll").style.display = ""; }
       else await sleepMs(600);
     }
   }
@@ -1110,8 +1113,8 @@ window.addEventListener("load", () => { if(!document.body.classList.contains("lo
 render();
 // Informações para diagnóstico, na tela inicial
 const PAGE_VERSION = "1.3";
-function diag(extra){ $("diag").textContent = "Página " + PAGE_VERSION + " · " + extra; }
-window.addEventListener("unhandledrejection", e => { $("cerr").textContent = "Erro na página: " + errText(e.reason); });
+function diag(extra){ $("diag").textContent = extra ? extra + " (v" + PAGE_VERSION + ")" : "v" + PAGE_VERSION; }
+window.addEventListener("unhandledrejection", e => { if(window.console) console.log("erro:", errText(e.reason)); });
 function noBluetoothText(){
   return !window.isSecureContext
     ? "O Bluetooth só funciona em páginas seguras: abra esta página pelo endereço https:// do projeto."
@@ -1121,11 +1124,11 @@ function noBluetoothText(){
 function checkBluetooth(){
   const bt = navigator.bluetooth;
   $("compat").textContent = bt ? "" : noBluetoothText();
-  if(!bt){ diag("Web Bluetooth: ausente"); return; }
-  diag("Web Bluetooth: presente");
+  if(!bt){ diag(""); return; }
+  diag("");
   if(bt.getAvailability) bt.getAvailability()
-    .then(ok => diag(ok ? "Bluetooth disponível" : "Bluetooth indisponível: ligue o Bluetooth e permita o acesso a este navegador"))
-    .catch(e => diag("Web Bluetooth: presente (" + errText(e) + ")"));
+    .then(ok => diag(ok ? "" : "O Bluetooth parece desligado ou bloqueado: ligue-o e permita o acesso a este navegador."))
+    .catch(() => diag(""));
 }
 checkBluetooth();
 window.addEventListener("load", () => setTimeout(checkBluetooth, 1000));
