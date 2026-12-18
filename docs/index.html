@@ -189,15 +189,21 @@
 <script id="early">
 // Roda antes do resto: mesmo que o script principal falhe, o toque no botão mostra alguma coisa
 window.pageError = "";
+window.mainRan = false;
+function earlyShow(t){ var e = document.getElementById("cerr"); if(e) e.textContent = t; }
 window.addEventListener("error", function(e){
-  window.pageError = e.message + (e.lineno ? " (linha " + e.lineno + ")" : "");
-  document.getElementById("cerr").textContent = "Erro na página: " + window.pageError;
+  var where = e.filename ? " [" + String(e.filename).split("/").pop() + ":" + e.lineno + ":" + e.colno + "]" : "";
+  var stack = e.error && e.error.stack ? " | " + String(e.error.stack).slice(0, 300) : "";
+  window.pageError = e.message + where + stack;
+  earlyShow("Erro na página: " + window.pageError);
 });
 document.getElementById("bConnect").addEventListener("click", function(){
-  document.getElementById("cerr").textContent = window.pageError ? "Erro na página: " + window.pageError : "Toque recebido...";
+  if(!window.mainRan) earlyShow("O script principal não iniciou. " + (window.pageError || "Sem erro registrado.") + " | iOS: " + navigator.userAgent.replace(/^.*?\(/, "(").slice(0, 60));
 });
 </script>
 <script>
+window.mainRan = true;
+(function(){
 const $ = id => document.getElementById(id);
 
 // ---------- SHA-256 / HMAC-SHA256 em JS puro (crypto.subtle não existe em páginas HTTP) ----------
@@ -1103,7 +1109,7 @@ $("bInfo").onclick = async () => {
 window.addEventListener("load", () => { if(!document.body.classList.contains("loading")) render(); });
 render();
 // Informações para diagnóstico, na tela inicial
-const PAGE_VERSION = "1.2";
+const PAGE_VERSION = "1.3";
 function diag(extra){ $("diag").textContent = "Página " + PAGE_VERSION + " · " + extra; }
 window.addEventListener("unhandledrejection", e => { $("cerr").textContent = "Erro na página: " + errText(e.reason); });
 function noBluetoothText(){
@@ -1125,6 +1131,7 @@ checkBluetooth();
 window.addEventListener("load", () => setTimeout(checkBluetooth, 1000));
 // Guarda a página no aparelho, para abrir mesmo sem internet depois da 1ª visita
 if("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
 </script>
 </body>
 </html>
