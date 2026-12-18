@@ -9,8 +9,8 @@ Controle uma fita de LEDs RGB endereçável (WS2812B / NeoPixel) por **Bluetooth
 
 Criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5**. Licença: [GNU GPL v3](#licença).
 
-> [!IMPORTANT]
-> Esta versão Bluetooth **ainda não foi compilada com o núcleo do ESP32 nem testada em uma placa**. O firmware e a página foram testados juntos em um computador, com o Bluetooth e o hardware simulados. Veja [Estado dos testes](#estado-dos-testes).
+> [!NOTE]
+> O projeto já foi compilado, gravado e usado em placa pelo autor, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Alguns itens ainda não foram medidos, como o alcance, a velocidade da atualização pelo Bluetooth e o uso com fitas muito longas. Veja [Estado dos testes](#estado-dos-testes).
 
 ## Sumário
 
@@ -108,7 +108,7 @@ Efeitos que reagem à música (precisam do áudio capturado pela página):
 
 ### Segurança e manutenção
 
-- Login com usuário e senha, trocáveis pela página. Há bloqueio temporário após erros seguidos.
+- Login com usuário e senha (a nova senha precisa ter pelo menos 6 caracteres), trocáveis pela página. Há bloqueio temporário após erros seguidos.
 - Atualização do firmware pelo Bluetooth (OTA), com senha própria.
 - Modo de debug opcional, que liga os dados da placa na página e logs no Serial Monitor (desligado por padrão).
 
@@ -196,6 +196,8 @@ A biblioteca `WebSockets`, da versão Wi-Fi, não é mais necessária.
 
 Qualquer outra hospedagem de arquivos estáticos com **HTTPS** também serve. O Web Bluetooth não funciona em páginas `http://` (com exceção de `localhost`).
 
+Para um endereço mais fácil de digitar, você pode usar um encurtador de links ou um QR code que aponte para a página. Como o navegador termina no mesmo endereço do GitHub Pages, o Bluetooth e o login salvo funcionam como antes. Se for renomear o repositório, faça isso **antes** de criar o link curto, porque o endereço antigo deixa de funcionar.
+
 ## Instalação e primeiro uso
 
 1. Abra o arquivo `led_ble_control/led_ble_control.ino` na Arduino IDE. A pasta e o arquivo precisam manter o mesmo nome.
@@ -217,7 +219,7 @@ Qualquer outra hospedagem de arquivos estáticos com **HTTPS** também serve. O 
 | Android | Chrome, Edge, Samsung Internet | No Android 11 ou anterior, o navegador também pede a permissão de localização e ela precisa estar ligada |
 | Windows 10 ou 11, macOS, ChromeOS | Chrome, Edge | |
 | Linux | Chrome, Edge | Ative `chrome://flags/#enable-experimental-web-platform-features` |
-| iPhone e iPad | Safari, Chrome e Firefox **não** funcionam | É preciso um navegador com Web Bluetooth próprio, como o Bluefy (não testado com este projeto) |
+| iPhone e iPad | **Bluefy** (grátis na App Store) | O Safari, o Chrome e o Firefox do iPhone **não** têm Web Bluetooth. O Bluefy resolve isso com um suporte a Bluetooth próprio. Abra o link da página dentro do Bluefy e permita o Bluetooth para ele em **Ajustes > Bluefy**. Testado pelo autor num iPhone. Outra opção é a extensão **beacio** para o Safari (iOS 18 ou mais novo), que **não** foi testada com este projeto |
 | Firefox e Safari (computador) | Não funcionam | Não têm Web Bluetooth |
 
 ## O que você pode mudar pela página
@@ -353,7 +355,6 @@ Este projeto foi pensado para uso **doméstico**.
 - **Alternativa que não foi adotada**: existe uma forma de enviar os dados sem esse bloco grande, usada pelo componente `led_strip` da Espressif (periférico RMT com *encoder* em fluxo, ou SPI com DMA). Ela exige um driver próprio, não existe na biblioteca da Adafruit e depende da versão do Arduino-ESP32; com o RMT em fluxo, a Espressif alerta para falhas se as interrupções atrasarem, e o rádio fica sempre ativo neste projeto. Por isso não foi incluída sem testes em placa.
 - **Uma única fita**, em um único pino de dados.
 - **Interface somente em português.**
-- **Interface somente em português.**
 - **Sem integrações externas**: não há MQTT, aplicativo, controle por voz ou agendamento (exceto a duração do efeito Nascer do sol).
 - **Consumo elétrico**: a corrente cresce com a quantidade de LEDs e o brilho, e a fonte precisa suportar isso.
 
@@ -362,7 +363,9 @@ Este projeto foi pensado para uso **doméstico**.
 | Problema | O que fazer |
 |----------|-------------|
 | A placa não aparece na lista | Confira o Bluetooth do aparelho, chegue mais perto e veja se já há 3 aparelhos conectados. No Android 11 ou anterior, ligue a localização. Reinicie a placa |
-| O botão **Conectar** está desativado | O navegador não tem Web Bluetooth ou a página não está em `https://` |
+| Aparece "Este navegador não tem Web Bluetooth" ou "só funciona em páginas seguras" | Use um navegador da tabela [Navegadores compatíveis](#navegadores-compatíveis) e abra a página pelo endereço `https://` |
+| Toquei em **Conectar** e a lista de dispositivos não aparece (iPhone) | Em **Ajustes > Bluefy**, confirme que o Bluetooth está permitido. Feche o Bluefy por completo e abra o link de novo. Se a placa não aparecer, toque em **Mostrar todos os dispositivos** e escolha `LED-Controller` |
+| A página mostra "Algo deu errado ao carregar" ou "A página não terminou de carregar" | Feche o navegador, abra o link de novo e atualize a página. No fim da tela inicial há um pequeno "v" com o número da versão da página, útil para conferir se o navegador está com a versão nova |
 | A página conecta e cai | Chegue mais perto, aumente a potência no cartão **Bluetooth** e use uma fonte melhor. No computador, desligue e ligue o Bluetooth |
 | Depois de atualizar o firmware, a página não acha as características | Desligue e ligue o Bluetooth do aparelho (alguns sistemas guardam a lista antiga de serviços) |
 | A lista do navegador mostra o nome antigo da placa | O sistema guarda o nome por um tempo. Desligue e ligue o Bluetooth |
@@ -420,6 +423,14 @@ Os avisos do NimBLE chegam em outra tarefa do FreeRTOS. Conexões e comandos pas
 
 Para testar a página no computador, sirva a pasta `docs/` em `localhost` (por exemplo, `python3 -m http.server -d docs`).
 
+Sobre a página (`docs/index.html`):
+
+- O script principal fica dentro de uma função própria, para os nomes dele não colidirem com scripts que alguns navegadores injetam (como o Bluefy). Um pequeno script separado, no começo, avisa na tela se o principal não carregar.
+- As mensagens de erro mostradas à pessoa são curtas e em português. Os detalhes técnicos vão para o console do navegador.
+- Os navegadores nem sempre têm os métodos novos de escrita do Web Bluetooth (`writeValueWithResponse` e `writeValueWithoutResponse`, por exemplo no Bluefy). Quando faltam, a página usa o método antigo `writeValue`.
+- Se a lista filtrada de dispositivos não funcionar no navegador, o botão **Mostrar todos os dispositivos** procura sem filtro.
+- `PAGE_VERSION`, no fim do script, é o número exibido na tela inicial. Ele não tem relação com `PROTOCOL_VERSION`.
+
 ## Estrutura do repositório
 
 ```text
@@ -437,9 +448,11 @@ O arquivo `LICENSE` contém o texto completo da GNU GPL v3.
 
 ## Estado dos testes
 
-**Feito**: o firmware foi compilado no computador contra imitações das bibliotecas e do hardware, e usado com a página real em um navegador Chromium com Bluetooth simulado. Login, comandos, efeitos, áudio, vários aparelhos, troca de pino com reinício, troca de senha, potência e atualização do firmware (inclusive com pacotes perdidos) passaram.
+**Em placa, pelo autor**: o projeto foi compilado, gravado e usado, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Não houve um registro detalhado, aparelho por aparelho.
 
-**Ainda falta**: compilar com o Arduino-ESP32 4.0.0 e a NimBLE-Arduino, e testar em uma placa: anúncio e conexão em cada sistema, alcance, velocidade e confiabilidade da atualização pelo Bluetooth, e comportamento com fitas longas.
+**Em simulação, no computador**: o firmware também foi compilado contra imitações das bibliotecas e do hardware, e usado com a página real em um navegador Chromium com Bluetooth simulado, em três tamanhos de pacote Bluetooth. Login, comandos, efeitos, áudio, vários aparelhos, troca de pino com reinício, troca de senha, potência e atualização do firmware (inclusive com pacotes perdidos) passaram. Esses testes não substituem a placa: por exemplo, o tempo real da atualização e a memória com fitas longas só podem ser conferidos nela.
+
+**Ainda falta medir**: o alcance, a velocidade e a confiabilidade da atualização pelo Bluetooth, o comportamento com fitas longas, o microfone e a captura de áudio no Bluefy, e a extensão beacio no Safari.
 
 ## Autoria
 

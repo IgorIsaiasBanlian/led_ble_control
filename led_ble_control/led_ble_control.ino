@@ -33,8 +33,9 @@
 
   Como usar:
     1) Grave o código (1ª vez pelo cabo USB).
-    2) Abra a página do projeto (pasta "docs", publicada no GitHub Pages) no Chrome ou no Edge,
-       toque em "Conectar por Bluetooth" e escolha "LED-Controller".
+    2) Abra a página do projeto (pasta "docs", publicada no GitHub Pages) num navegador com Web
+       Bluetooth (Chrome ou Edge; no iPhone, o Bluefy), toque em "Conectar por Bluetooth" e escolha
+       "LED-Controller".
     3) Login de fábrica: usuário "admin" / senha "mudar123" (troque na própria página,
        cartão "Conta"). Esqueceu a senha? Coloque RESET_AUTH_ON_BOOT em 1, grave,
        entre com o login de fábrica, troque a senha e volte para 0.
@@ -1487,7 +1488,7 @@ void applyKV(const String& k, int v) {
   else if (k == "b")    st.b    = constrain(v, 0, 255);
   else if (k == "br")   st.br   = constrain(v, 0, 100);
   else if (k == "sp")   st.sp   = constrain(v, 1, 100);
-  else if (k == "n")    { if (v >= 1 && v <= MAX_LEDS) ledsRequest(v); }      // quantidade de LEDs (inválido ou sem memória: ignorado; use /api/leds para saber o resultado)
+  else if (k == "n")    { if (v >= 1 && v <= MAX_LEDS) ledsRequest(v); }      // quantidade de LEDs (inválido ou sem memória: ignorado; o comando "leds" é o que responde se foi aceito)
   else if (k == "pin")  {                                                   // pino de dados da fita: grava e REINICIA (a biblioteca liga o pino ao hardware no boot)
     if (ledPinAllowed(v) && v != ledPin) {
       ledPin = v;
@@ -1499,7 +1500,6 @@ void applyKV(const String& k, int v) {
   else if (k == "mode") { if (v >= 0 && v < NUM_MODES) st.mode = v; }
 }
 
-// Mensagem no formato "chave=valor&chave=valor"
 // true se o texto é um inteiro de até 5 dígitos, com "-" opcional na frente (vazio, letras, decimais e números enormes são recusados)
 static bool intText(const String& t) {
   int n = (int)t.length(), i = 0;
@@ -1509,6 +1509,7 @@ static bool intText(const String& t) {
   return true;
 }
 
+// Aplica o texto do comando "set", no formato "chave=valor&chave=valor" (só o que mudou)
 void applyCommand(const String& s) {
   uint8_t prevMode = st.mode;
   bool    prevOn   = st.on;
@@ -1534,7 +1535,7 @@ void applyCommand(const String& s) {
 
 // ===== BLE_MODULE_BEGIN =====
 // ---------------------------- Bluetooth LE (GATT) ----------------------------
-// Um serviço com quatro características (os UUIDs precisam ser iguais aos da página):
+// Um serviço com quatro características (a OTA só existe com OTA_ENABLED 1). Os UUIDs precisam ser iguais aos da página:
 //   CMD    página -> placa   texto "verbo chave=valor&chave=valor"  (escrita com resposta)
 //   EVT    placa  -> página  JSON terminado em '\n', dividido em pedaços do tamanho do MTU (notificação)
 //   AUDIO  página -> placa   18 bytes: nível, 16 bandas, força da batida (escrita sem resposta)
@@ -1934,7 +1935,7 @@ static void handleCommand(BleClient& c, const String& line) {
   } else if (verb == "status") {
     sendClient(c, statusJson(c));
   } else if (verb == "leds") {
-    // RESPONDE se foi aceita (pode ser recusada por falta de memória)
+    // Responde se a quantidade foi aceita (pode ser recusada por falta de memória)
     String a = argGet(args, "n");
     int n = intText(a) ? (int)a.toInt() : 0;
     bool valid = (n >= 1 && n <= MAX_LEDS);
