@@ -186,6 +186,17 @@
   </div>
 </div>
 
+<script id="early">
+// Roda antes do resto: mesmo que o script principal falhe, o toque no botão mostra alguma coisa
+window.pageError = "";
+window.addEventListener("error", function(e){
+  window.pageError = e.message + (e.lineno ? " (linha " + e.lineno + ")" : "");
+  document.getElementById("cerr").textContent = "Erro na página: " + window.pageError;
+});
+document.getElementById("bConnect").addEventListener("click", function(){
+  document.getElementById("cerr").textContent = window.pageError ? "Erro na página: " + window.pageError : "Toque recebido...";
+});
+</script>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -435,6 +446,8 @@ function showStart(msg){
 // all = false: só as placas deste projeto; all = true: lista tudo (para navegadores em que o filtro falha)
 async function connect(all){
   const say = t => { $("cerr").textContent = t; };
+  checkBluetooth();
+  if(!navigator.bluetooth){ say(noBluetoothText()); return; }
   say("Abrindo a lista de dispositivos...");
   $("bAll").style.display = "none";
   // se nada acontecer, avisa em vez de ficar mudo
@@ -1090,24 +1103,26 @@ $("bInfo").onclick = async () => {
 window.addEventListener("load", () => { if(!document.body.classList.contains("loading")) render(); });
 render();
 // Informações para diagnóstico, na tela inicial
-const PAGE_VERSION = "1.1";
+const PAGE_VERSION = "1.2";
 function diag(extra){ $("diag").textContent = "Página " + PAGE_VERSION + " · " + extra; }
-window.addEventListener("error", e => { $("cerr").textContent = "Erro na página: " + e.message; });
 window.addEventListener("unhandledrejection", e => { $("cerr").textContent = "Erro na página: " + errText(e.reason); });
-if(!navigator.bluetooth) diag("Web Bluetooth: ausente");
-else if(!navigator.bluetooth.getAvailability) diag("Web Bluetooth: presente");
-else{
-  diag("Web Bluetooth: presente, consultando...");
-  navigator.bluetooth.getAvailability()
-    .then(ok => diag(ok ? "Bluetooth disponível" : "Bluetooth indisponível: ligue o Bluetooth e permita o acesso a este navegador"))
-    .catch(e => diag("Web Bluetooth: presente (" + errText(e) + ")"));
-}
-if(!navigator.bluetooth){
-  $("bConnect").disabled = true;
-  $("compat").textContent = !window.isSecureContext
+function noBluetoothText(){
+  return !window.isSecureContext
     ? "O Bluetooth só funciona em páginas seguras: abra esta página pelo endereço https:// do projeto."
     : "Este navegador não tem Web Bluetooth. Use o Chrome ou o Edge no Android, Windows, macOS ou ChromeOS (no Linux, ative chrome://flags/#enable-experimental-web-platform-features). O Safari e o Firefox não funcionam; no iPhone, é preciso um navegador com suporte próprio, como o Bluefy.";
 }
+// O botão nunca é desativado por falta de Bluetooth: alguns navegadores só o oferecem depois que a página carrega
+function checkBluetooth(){
+  const bt = navigator.bluetooth;
+  $("compat").textContent = bt ? "" : noBluetoothText();
+  if(!bt){ diag("Web Bluetooth: ausente"); return; }
+  diag("Web Bluetooth: presente");
+  if(bt.getAvailability) bt.getAvailability()
+    .then(ok => diag(ok ? "Bluetooth disponível" : "Bluetooth indisponível: ligue o Bluetooth e permita o acesso a este navegador"))
+    .catch(e => diag("Web Bluetooth: presente (" + errText(e) + ")"));
+}
+checkBluetooth();
+window.addEventListener("load", () => setTimeout(checkBluetooth, 1000));
 // Guarda a página no aparelho, para abrir mesmo sem internet depois da 1ª visita
 if("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
