@@ -278,10 +278,10 @@ function randHex(n){ const a = new Uint8Array(n); crypto.getRandomValues(a); ret
 
 // A ordem precisa bater com a numeração do firmware (veja NUM_MODES no .ino)
 const fxNames  = ["Cor sólida","Arco-íris","Respirar","Perseguir","Cintilar","Varredura",
-                  "Fogo","Meteoro","Scanner","Fogos de artifício","Nascer do sol"];
+                  "Fogo","Meteoro","Scanner","Fogos de artifício","Nascer do sol","Giroflex da polícia"];
 const audNames = ["VU (barra)","Espectro","Pulso (graves)","VU do centro","VU por frequência",
                   "Ondas na batida","Cor pelo som"];
-const FIRST_AUDIO = fxNames.length;      // 11: a partir daqui os efeitos reagem ao áudio
+const FIRST_AUDIO = fxNames.length;      // 12: a partir daqui os efeitos reagem ao áudio
 const modes = fxNames.concat(audNames);
 // Cores primárias RGB (vermelho, verde, azul), secundárias CMY (ciano, magenta, amarelo) e branco
 const presets = ["#ff0000","#00ff00","#0000ff","#00ffff","#ff00ff","#ffff00","#ffffff"];

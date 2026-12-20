@@ -79,18 +79,19 @@ Efeitos animados (a cor escolhida vale onde indicado):
 | 8 | Scanner | Um ponto vai e volta, deixando rastro | Sim |
 | 9 | Fogos de artifício | Um foguete sobe e explode em faíscas coloridas | Não |
 | 10 | Nascer do sol | Do vermelho escuro ao branco quente; o slider de velocidade define a duração, de 60 minutos a 1 minuto | Não |
+| 11 | Giroflex da polícia | Imita um giroflex em régua: a metade do começo da fita dá 3 piscadas vermelhas, depois a metade do fim dá 3 piscadas azuis, e assim por diante. O slider de velocidade muda o ritmo | Não (é sempre vermelho e azul) |
 
 Efeitos que reagem à música (precisam do áudio capturado pela página):
 
 | # | Efeito | Descrição | Usa a cor escolhida |
 |---|--------|-----------|---------------------|
-| 11 | VU (barra) | Barra do verde ao vermelho com marcador de pico | Não |
-| 12 | Espectro | 16 faixas de frequência espelhadas: graves no centro, agudos nas pontas | Não |
-| 13 | Pulso (graves) | O brilho acompanha os graves | Sim |
-| 14 | VU do centro | Barra que cresce do centro para as pontas, com marcador de pico | Não |
-| 15 | VU por frequência | Como o VU do centro, mas a cor segue a frequência dominante | Não |
-| 16 | Ondas na batida | A cada batida detectada nasce uma onda no centro | Não |
-| 17 | Cor pelo som | A fita toda muda de cor: graves em vermelho, médios em verde, agudos em azul | Não |
+| 12 | VU (barra) | Barra do verde ao vermelho com marcador de pico | Não |
+| 13 | Espectro | 16 faixas de frequência espelhadas: graves no centro, agudos nas pontas | Não |
+| 14 | Pulso (graves) | O brilho acompanha os graves | Sim |
+| 15 | VU do centro | Barra que cresce do centro para as pontas, com marcador de pico | Não |
+| 16 | VU por frequência | Como o VU do centro, mas a cor segue a frequência dominante | Não |
+| 17 | Ondas na batida | A cada batida detectada nasce uma onda no centro | Não |
+| 18 | Cor pelo som | A fita toda muda de cor: graves em vermelho, médios em verde, agudos em azul | Não |
 
 ### Música
 
@@ -231,7 +232,7 @@ Tudo abaixo é feito sem regravar a placa, e os valores ficam salvos na memória
 | Liga/desliga | Liga ou desliga a fita |
 | Cor | Cor livre e 7 cores prontas (vermelho, verde, azul, ciano, magenta, amarelo, branco) |
 | Brilho e velocidade | Brilho de 0 a 100% e velocidade dos efeitos de 1 a 100 |
-| Efeito | Os 11 efeitos animados |
+| Efeito | Os 12 efeitos animados |
 | Música (VU) | Fonte do som (Áudio do PC ou Microfone), os 7 efeitos musicais, sensibilidade e ajuste automático de ganho |
 | Fita de LEDs | Quantidade de LEDs (de 1 até o menor valor entre `MAX_LEDS` e o que a memória livre comporta) e pino de dados da fita (a placa reinicia ao aplicar o pino) |
 | Bluetooth | Nome da placa, potência do rádio e desconectar |
@@ -312,7 +313,7 @@ A primeira coluna mostra o valor de `RAINBOW_REVERSE` e depois o de `RAINBOW_REV
 ### Outras alterações possíveis no código
 
 - **Cores prontas** da página: a lista `presets`, em `docs/index.html`.
-- **Novos efeitos**: exigem acrescentar o efeito no firmware (função de desenho e número) e na lista da página, que precisam ter a mesma numeração.
+- **Novos efeitos**: exigem acrescentar o efeito no firmware (função de desenho e número) e na lista da página, que precisam ter a mesma numeração. Os efeitos de música ficam sempre depois dos demais, por isso um efeito animado novo desloca a numeração deles (o Giroflex, por exemplo, empurrou os de música do 11–17 para o 12–18). Ajuste `FIRST_AUDIO_MODE`, `MODE_BEAT_RIPPLES` e `NUM_MODES` no firmware.
 
 O código valida várias opções na compilação e mostra um erro claro quando o valor é inválido (por exemplo, `LED_PIN` entre 11 e 19 ou `BLE_TX_DBM` fora da lista).
 

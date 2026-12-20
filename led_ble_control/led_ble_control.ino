@@ -339,15 +339,15 @@ struct State {
 
 // Numeração dos efeitos (precisa bater com a lista da página):
 //   0 Cor sólida, 1 Arco-íris, 2 Respirar, 3 Perseguir, 4 Cintilar, 5 Varredura,
-//   6 Fogo, 7 Meteoro, 8 Scanner, 9 Fogos de artifício, 10 Nascer do sol
-//   --- a partir do 11 os efeitos reagem ao áudio (precisam da página capturando som) ---
-//   11 VU (barra), 12 Espectro, 13 Pulso (graves), 14 VU do centro, 15 VU por frequência,
-//   16 Ondas na batida, 17 Cor pelo som
-#define FIRST_AUDIO_MODE   11
-#define MODE_BEAT_RIPPLES  16
-const uint8_t NUM_MODES = 18;
+//   6 Fogo, 7 Meteoro, 8 Scanner, 9 Fogos de artifício, 10 Nascer do sol, 11 Giroflex da polícia
+//   --- a partir do 12 os efeitos reagem ao áudio (precisam da página capturando som) ---
+//   12 VU (barra), 13 Espectro, 14 Pulso (graves), 15 VU do centro, 16 VU por frequência,
+//   17 Ondas na batida, 18 Cor pelo som
+#define FIRST_AUDIO_MODE   12
+#define MODE_BEAT_RIPPLES  17
+const uint8_t NUM_MODES = 19;
 
-// ----- Áudio (modos 11 a 17): dados enviados pela página via Bluetooth -----
+// ----- Áudio (modos 12 a 18): dados enviados pela página via Bluetooth -----
 #define NUM_BANDS 16
 uint8_t       audioT = 0;                 // nível geral recebido (0-255)
 uint8_t       bandsT[NUM_BANDS];          // bandas de frequência recebidas (0-255)
@@ -820,7 +820,7 @@ void updateAudio(float dt) {
 
 // ===== FX_MODULE_BEGIN =====
 // ---------------------------- Efeitos ----------------------------
-// Fogo, Meteoro, Scanner, Fogos de artifício, Nascer do sol; VU do centro, VU por frequência, Ondas na batida, Cor pelo som.
+// Fogo, Meteoro, Scanner, Fogos de artifício, Nascer do sol, Giroflex da polícia; VU do centro, VU por frequência, Ondas na batida, Cor pelo som.
 // A quantidade de LEDs (numLeds) é escolhida na página e pode mudar com a fita ligada. Tudo o que se MOVE ao longo da fita
 // é escalado por gLenScale = numLeds / 32 (32 = tamanho de referência): uma varredura leva o mesmo tempo numa fita curta
 // ou longa, e o tamanho de caudas, faíscas e ondas acompanha o comprimento.
@@ -1295,6 +1295,39 @@ static void fxSoundColor() {
   }
   for (int i = 0; i < numLeds; i++) putPx(i, R, G, B);
 }
+// ---- Giroflex da polícia (régua): a metade de baixo da fita pisca em vermelho e a de cima em azul, alternadas ----
+// Cada lado dá 3 piscadas rápidas, depois é a vez do outro. Ignora a cor escolhida (é sempre vermelho e azul) e obedece
+// ao brilho e à velocidade. Funciona com qualquer quantidade de LEDs:
+//   - 1 LED: ele alterna entre vermelho e azul;
+//   - 2 ou mais: o 1º lado é o vermelho (início da fita) e o 2º é o azul (fim); com quantidade ímpar, o LED do meio
+//     acompanha a cor que estiver piscando, para a fita ficar simétrica.
+// O ciclo completo (vermelho + azul) dura 50 passos de fase, número que divide PHASE_WRAP (sem salto ao dar a volta).
+// Em fita longa os quadros são mais espaçados (gFrameUs): cada piscada e cada pausa duram ao menos ~1,2 quadro, senão
+// uma piscada rápida cairia entre dois quadros e não apareceria.
+#define POLICE_CYCLE    50.0f    // passos de fase por ciclo completo (vermelho + azul)
+#define POLICE_FLASHES  3        // piscadas de cada lado, por ciclo
+static void fxPolice() {
+  const float half = POLICE_CYCLE / 2.0f;
+  const float sub  = half / POLICE_FLASHES;                     // duração de uma piscada + a pausa depois dela
+  float p = fmodf(phase, POLICE_CYCLE);
+  bool  redTurn = p < half;
+  float f = fmodf(redTurn ? p : p - half, sub) / sub;           // 0..1 dentro da piscada atual
+  float framePhase = stepRate() * (gFrameUs / 1000000.0f);      // passos de fase que passam entre dois quadros
+  float minFrac = 1.2f * framePhase / sub;                      // fração mínima para durar ~1,2 quadro
+  float onFrac  = 0.5f;
+  if (onFrac < minFrac)        onFrac = minFrac;                // piscada nunca mais curta que um quadro
+  if (onFrac > 1.0f - minFrac) onFrac = 1.0f - minFrac;         // a pausa também não
+  if (onFrac < 0.2f)           onFrac = 0.2f;
+  if (onFrac > 0.8f)           onFrac = 0.8f;
+  bool on = f < onFrac;
+  int  side = numLeds / 2;                                      // LEDs de cada lado (0 com 1 LED)
+  for (int i = 0; i < numLeds; i++) {
+    if (!on)                       putPx(i, 0, 0, 0);
+    else if (i < side)             putPx(i, redTurn ? 255 : 0, 0, 0);
+    else if (i >= numLeds - side)  putPx(i, 0, 0, redTurn ? 0 : 255);
+    else                           putPx(i, redTurn ? 255 : 0, 0, redTurn ? 0 : 255);   // LED do meio (quantidade ímpar)
+  }
+}
 // ===== FX_MODULE_END =====
 
 void renderEffect(int whole, int wholeS) {     // whole = passos de tempo; wholeS = passos "espaciais" (escalados pelo comprimento)
@@ -1378,7 +1411,8 @@ void renderEffect(int whole, int wholeS) {     // whole = passos de tempo; whole
     case 8:  fxScanner();        break;   // Scanner
     case 9:  fxFireworks();      break;   // Fogos de artifício
     case 10: fxSunrise();        break;   // Nascer do sol
-    case 11: {  // VU (barra) verde -> amarelo -> vermelho, com marcador de pico
+    case 11: fxPolice();         break;   // Giroflex da polícia
+    case 12: {  // VU (barra) verde -> amarelo -> vermelho, com marcador de pico
       const float vuDen = numLeds > 1 ? (float)(numLeds - 1) : 1.0f;
       auto vuColor = [&](int i) -> uint32_t {
         float pos = (float)i / vuDen;
@@ -1400,7 +1434,7 @@ void renderEffect(int whole, int wholeS) {     // whole = passos de tempo; whole
       }
       break;
     }
-    case 12: {  // Espectro espelhado (graves no centro, agudos nas pontas)
+    case 13: {  // Espectro espelhado (graves no centro, agudos nas pontas)
       const float half = (numLeds - 1) / 2.0f;
       for (int i = 0; i < numLeds; i++) {
         float d = (half > 0.0f) ? fabsf(i - half) / half : 0.0f;
@@ -1412,17 +1446,17 @@ void renderEffect(int whole, int wholeS) {     // whole = passos de tempo; whole
       }
       break;
     }
-    case 13: {  // Pulso: brilho acompanha os graves, na cor escolhida
+    case 14: {  // Pulso: brilho acompanha os graves, na cor escolhida
       float bass = (bandSm[0] + bandSm[1] + bandSm[2]) / (3.0f * 255.0f);
       float v = powf(bass, 1.6f);
       for (int i = 0; i < numLeds; i++)
         put(i, (uint8_t)(st.r * v), (uint8_t)(st.g * v), (uint8_t)(st.b * v));
       break;
     }
-    case 14: fxVuCenter();       break;   // VU do centro
-    case 15: fxGravfreq();       break;   // VU por frequência
-    case 16: fxBeatRipples();    break;   // Ondas na batida
-    case 17: fxSoundColor();     break;   // Cor pelo som
+    case 15: fxVuCenter();       break;   // VU do centro
+    case 16: fxGravfreq();       break;   // VU por frequência
+    case 17: fxBeatRipples();    break;   // Ondas na batida
+    case 18: fxSoundColor();     break;   // Cor pelo som
   }
   strip->show();
 }
