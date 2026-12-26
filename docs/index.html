@@ -286,7 +286,7 @@ const audNames = ["VU (barra)","Espectro","Pulso (graves)","VU do centro","VU po
                   "Ondas na batida","Cor pelo som"];
 const FIRST_AUDIO = fxNames.length;      // 12: a partir daqui os efeitos reagem ao áudio
 const modes = fxNames.concat(audNames);
-const PAGE_VERSION = "1.4.0";            // aparece na tela inicial e no cartão Bluetooth (o firmware tem a dele: FW_VERSION)
+const PAGE_VERSION = "1.4.2";            // aparece na tela inicial e no cartão Bluetooth (o firmware tem a dele: FW_VERSION)
 // Cores primárias RGB (vermelho, verde, azul), secundárias CMY (ciano, magenta, amarelo) e branco
 const presets = [["#ff0000","Vermelho"],["#00ff00","Verde"],["#0000ff","Azul"],["#00ffff","Ciano"],["#ff00ff","Magenta"],["#ffff00","Amarelo"],["#ffffff","Branco"]];
 let st = {on:1,r:255,g:0,b:120,br:60,mode:0,sp:50,n:32,nmax:512};
@@ -299,9 +299,12 @@ let pend = {}, lastSend = 0, tm = null, lastUser = 0, setBusy = false, syncT = n
 function hex(r,g,b){return "#"+[r,g,b].map(v=>v.toString(16).padStart(2,"0")).join("");}
 function rgb(h){return {r:parseInt(h.substr(1,2),16),g:parseInt(h.substr(3,2),16),b:parseInt(h.substr(5,2),16)};}
 
-function render(){
+function renderPower(){
   $("pwr").textContent = st.on ? "Ligado" : "Desligado";
   $("pwr").className = st.on ? "on" : "";
+}
+function render(){
+  renderPower();
   $("color").value = hex(st.r,st.g,st.b);
   $("br").value = st.br;  $("brv").textContent = st.br + "%";
   $("sp").value = st.sp;  $("spv").textContent = st.sp;
@@ -564,6 +567,7 @@ $("pwr").onclick = ()=>{ st.on = st.on ? 0 : 1; render(); tx({on:st.on}); };
 $("color").oninput = e=>{
   const v = rgb(e.target.value);
   st.r=v.r; st.g=v.g; st.b=v.b; st.on=1;
+  renderPower();                             // escolher uma cor também liga a fita
   tx({r:v.r,g:v.g,b:v.b,on:1});
 };
 $("br").oninput = e=>{ st.br=+e.target.value; $("brv").textContent=st.br+"%"; tx({br:st.br}); };

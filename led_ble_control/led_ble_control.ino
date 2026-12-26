@@ -60,7 +60,7 @@
 */
 
 // Versão deste firmware. A página mostra este número no cartão "Bluetooth", ao lado da versão dela (PAGE_VERSION).
-#define FW_VERSION "1.4.0"
+#define FW_VERSION "1.4.2"
 
 // ----- DEBUG / TELEMETRIA -----
 //  0 = PRODUÇÃO (padrão): sem telemetria, sem informações de debug na página e sem logs no Serial.
@@ -892,6 +892,18 @@ static float simDt() {
 static inline uint8_t clamp8(float v) { return v <= 0.0f ? 0 : (v >= 255.0f ? 255 : (uint8_t)v); }
 static inline float   frand()         { return random(10000) / 10000.0f; }
 
+// Sorteio rápido (xorshift32), só para o Fogo e o Meteoro, que sorteiam um número por LED a cada passo (dezenas de milhares por
+// quadro numa fita longa). O random() do Arduino-ESP32 espera o gerador do hardware e faz uma divisão a cada chamada.
+// NÃO use em nada do login: lá os números precisam ser imprevisíveis (esp_fill_random).
+static uint32_t rndState = 2463534242UL;       // nunca pode ser zero; recebe um valor aleatório no setup()
+static inline uint32_t rnd32() {
+  rndState ^= rndState << 13;
+  rndState ^= rndState >> 17;
+  rndState ^= rndState << 5;
+  return rndState;
+}
+static inline int rndN(int n) { return (int)(((uint64_t)rnd32() * (uint32_t)n) >> 32); }   // 0 a n-1
+
 // Acumulador de cores (soma luz de várias partículas e distribui entre 2 LEDs vizinhos)
 static float acc[MAX_LEDS][3];
 static void accClear() { memset(acc, 0, (size_t)numLeds * sizeof(acc[0])); }
@@ -927,6 +939,7 @@ static bool    beatNew = false;
 
 static void resetEffects() {
   phase = 0; twAcc = 0; twAccS = 0;            // sem isto o efeito novo começaria no meio (o Scanner acendia um trecho inteiro)
+  ditherInit();                                // e a cor fixa não herda o arredondamento que o efeito anterior deixou em cada LED
   memset(heat, 0, sizeof(heat));  memset(met, 0, sizeof(met));   metPos = 0;
   memset(sc, 0, sizeof(sc));      scPrev = 0;
   memset(tw, 0, sizeof(tw));
@@ -985,7 +998,6 @@ static int ledsBuild(int wanted, size_t reusable = 0) {
   numLeds = n;
   ledsRecalc();
   resetEffects();
-  ditherInit();
   forceRender = true;
   return n;
 }
@@ -1038,13 +1050,13 @@ static void fxFire(int steps) {                  // steps = passos "espaciais": 
   if (zone > numLeds) zone = numLeds;
   for (int n = 0; n < steps; n++) {
     for (int i = 0; i < numLeds; i++) {
-      int cool = (int)random(0, coolMax);
+      int cool = rndN(coolMax);
       heat[i] = (heat[i] > cool) ? heat[i] - cool : 0;
     }
     for (int k = numLeds - 1; k >= 2; k--) heat[k] = (heat[k-1] + heat[k-2] + heat[k-2]) / 3;
-    if (random(256) < FIRE_SPARKING) {
-      int y = (int)random(zone);
-      int v = heat[y] + (int)random(160, 256);
+    if (rndN(256) < FIRE_SPARKING) {
+      int y = rndN(zone);
+      int v = heat[y] + 160 + rndN(96);
       heat[y] = v > 255 ? 255 : v;
     }
   }
@@ -1063,7 +1075,7 @@ static void fxMeteor(int steps) {                // steps = passos "espaciais": 
   int gap = 10 + (int)(10.0f * (gLenScale > 1.0f ? gLenScale : 1.0f));   // passos até a cauda sair da fita
   for (int n = 0; n < steps; n++) {
     for (int i = 0; i < numLeds; i++)
-      if (random(10) > 3) met[i] = (uint8_t)((met[i] * keep) >> 8);
+      if (rndN(10) > 3) met[i] = (uint8_t)((met[i] * keep) >> 8);
     if (metPos < numLeds) met[metPos] = 255;
     metPos++;
     if (metPos >= numLeds + gap) metPos = 0;
@@ -2162,6 +2174,7 @@ static void bleTick() {
 
 // ---------------------------- Setup / Loop ----------------------------
 void setup() {
+  rndState = esp_random() | 1;    // sorteio dos efeitos (nunca zero)
 #if CPU_MHZ != 160
   setCpuFrequencyMhz(CPU_MHZ);
 #endif
@@ -2246,6 +2259,10 @@ void loop() {
         wholeS = (int)twAccS;
         twAccS -= wholeS;
         int capS = capT + (int)(2.0f * gLenScale);
+        int need = (int)(capT * gLenScale) + 1;                    // o bastante para a velocidade máxima, também em fita longa
+        int most = 60000 / numLeds;                                // limite de trabalho por quadro (cada passo percorre a fita toda)
+        if (need > most) need = most;
+        if (capS < need) capS = need;
         if (wholeS > capS) wholeS = capS;
       }
       forceRender = false;

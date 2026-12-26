@@ -6,14 +6,16 @@ Controle uma fita de LEDs RGB endereçável (WS2812B / NeoPixel) por **Bluetooth
 ![IDE](https://img.shields.io/badge/IDE-Arduino-00979D)
 ![LEDs](https://img.shields.io/badge/LEDs-WS2812B%20%2F%20NeoPixel-green)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-GPLv3-blue)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.0-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.2-orange)
 
-<p align="center"><img src="imagens/tela.png" alt="Página de controle: liga e desliga, cor, brilho, velocidade e efeitos" width="300"></p>
+<p align="center"><img src="imagens/tela.png" alt="Página de controle no celular: liga e desliga, cor, brilho, velocidade e os 12 efeitos animados" width="300"></p>
 
 Criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5** e do **Claude Opus 5.6**. Licença: [GNU GPL v3](#licença).
 
 > [!NOTE]
-> As versões anteriores foram compiladas, gravadas e usadas em placa pelo autor, com a página aberta no iPhone (Bluefy) e em outros aparelhos. As mudanças da 1.4.0 foram testadas só em simulação até agora. Alguns itens ainda não foram medidos, como o alcance, a velocidade da atualização pelo Bluetooth e o uso com fitas muito longas. Veja [Estado dos testes](#estado-dos-testes).
+> As versões anteriores foram compiladas, gravadas e usadas em placa pelo autor, com a página aberta no iPhone (Bluefy) e em outros aparelhos. As mudanças da 1.4.0 em diante foram testadas só em simulação até agora. Alguns itens ainda não foram medidos, como o alcance, a velocidade da atualização pelo Bluetooth e o uso com fitas muito longas. Veja [Estado dos testes](#estado-dos-testes).
+
+Prefere controlar por Wi-Fi, com a página hospedada na própria placa? Veja o projeto irmão, [led_web_control](https://github.com/IgorIsaiasBanlian/led_web_control).
 
 ## Sumário
 
@@ -86,6 +88,10 @@ Efeitos animados (a cor escolhida vale onde indicado):
 | 10 | Nascer do sol | Do vermelho escuro ao branco quente; o slider de velocidade define a duração, de 60 minutos a 1 minuto | Não |
 | 11 | Giroflex da polícia | Imita um giroflex em régua: a metade do começo da fita dá 3 piscadas vermelhas, depois a metade do fim dá 3 piscadas azuis, e assim por diante. O slider de velocidade muda o ritmo. Com quantidade ímpar, o LED do meio acompanha a cor da vez | Não (é sempre vermelho e azul) |
 
+Cada efeito em três momentos, de cima para baixo, numa fita de 32 LEDs (o começo da fita fica à esquerda). As imagens foram geradas pelo próprio código dos efeitos, em simulação:
+
+![Os 12 efeitos animados em uma fita de 32 LEDs](imagens/efeitos.png)
+
 > [!WARNING]
 > O **Giroflex da polícia** pisca forte: são cerca de 3,5 piscadas por segundo com a velocidade em 50, e 18 por segundo em 100. Luzes piscando mais de 3 vezes por segundo podem provocar crises em pessoas com epilepsia fotossensível; com a velocidade abaixo de 45 ele fica dentro desse limite. O efeito é decorativo: não use em veículos, porque luzes que imitam as de emergência costumam ser proibidas nas vias públicas.
 
@@ -100,6 +106,8 @@ Efeitos que reagem à música (precisam do áudio capturado pela página):
 | 16 | VU por frequência | Como o VU do centro, mas a cor segue a frequência dominante | Não |
 | 17 | Ondas na batida | A cada batida detectada nasce uma onda no centro | Não |
 | 18 | Cor pelo som | A fita toda muda de cor: graves em vermelho, médios em verde, agudos em azul | Não |
+
+![Os 7 efeitos que reagem à música, com um som de teste](imagens/efeitos-musica.png)
 
 ### Música
 
@@ -150,17 +158,7 @@ Placas ESP32 de outras famílias (ESP32 clássico, S2, S3) **não foram testadas
 | 5 V | Fonte de 5 V (**não** pelo pino da placa em fitas grandes) |
 | GND | GND da fonte **e** GND da placa (sempre em comum) |
 
-```text
-Fonte 5 V (+) ──────────────┬──────────────► 5 V da fita
-                            │
-              capacitor 1000 µF (recomendado)
-                            │
-Fonte 5 V (-) ──────────────┼──────────────► GND da fita
-                            │
-Placa ESP32-C3  GND ────────┘
-Placa ESP32-C3  GPIO ──[ 330 Ω ]───────────► DIN da fita
-Placa ESP32-C3  USB ── cabo USB (alimenta só a placa)
-```
+![Ligações: a fonte de 5 V alimenta a fita, o GND da fonte, da fita e da placa fica em comum, e o GPIO da placa vai ao DIN da fita passando por um resistor de 330 ohms. O cabo USB alimenta só a placa.](imagens/ligacao.png)
 
 Observações:
 
@@ -219,6 +217,11 @@ Para um endereço mais fácil de digitar, você pode usar um encurtador de links
 7. **Troque a senha** no cartão **Conta**, em **Alterar usuário / senha**.
 8. No cartão **Fita de LEDs**, informe a quantidade de LEDs da sua fita. Se o fio de dados estiver em outro pino, escolha o pino correto.
 
+<p align="center">
+  <img src="imagens/conectar.png" alt="Tela inicial, com o botão Conectar por Bluetooth" width="38%">
+  <img src="imagens/login.png" alt="Tela de login, com usuário, senha e a opção de manter conectado" width="38%">
+</p>
+
 > [!NOTE]
 > Se a placa já rodava a versão Wi-Fi, o usuário e a senha, a cor, o efeito, a quantidade de LEDs e o pino costumam ser aproveitados, porque ficam salvos nos mesmos lugares da memória.
 
@@ -247,6 +250,12 @@ Tudo abaixo é feito sem regravar a placa, e os valores ficam salvos na memória
 | Bluetooth | Nome da placa, potência do rádio e desconectar |
 | Atualização do firmware | Enviar um arquivo `.bin` |
 | Conta | Alterar usuário e senha e sair |
+
+<p align="center">
+  <img src="imagens/musica.png" alt="Cartão Música: fonte do som, nível, efeitos musicais e sensibilidade" width="31%">
+  <img src="imagens/fita.png" alt="Cartão Fita de LEDs: quantidade de LEDs e pino de dados" width="31%">
+  <img src="imagens/bluetooth.png" alt="Cartão Bluetooth: conexão, versões, nome da placa e potência do rádio" width="31%">
+</p>
 
 A lista de pinos oferecida pela página **não inclui** o GPIO 9 (botão BOOT), os GPIO 11 a 19 (memória flash e USB) nem o pino do botão físico. Com `DEBUG_TELEMETRY` ligado e sem USB CDC ativo, os GPIO 20 e 21 também ficam de fora, porque o Serial os usa. O pino do LED comum da placa (`ONBOARD_LED_PIN`) aparece na lista com uma marcação, porque escolhê-lo faz o LED acender junto com os dados da fita.
 
@@ -366,6 +375,7 @@ Este projeto foi pensado para uso **doméstico**.
 - **Tela e segundo plano**: em celulares, o sistema pode suspender a página e derrubar a conexão ou o microfone quando a tela apaga.
 - **Uma placa por página**: para controlar duas ao mesmo tempo, abra duas guias.
 - **Quantidade de LEDs**: o limite é `MAX_LEDS` (512 por padrão, até 2000 editando o código). Fitas longas atualizam menos vezes por segundo, porque o envio leva cerca de 30 µs por LED: com 512 LEDs são cerca de 43 quadros por segundo, contra 100 com fitas curtas. O comportamento do Bluetooth com fitas muito longas não foi medido em placa.
+- **Fogo em fitas longas**: para não sobrecarregar a CPU, o Fogo tem um limite de velocidade próprio. Com 512 LEDs, ele para de acelerar por volta de 68 no slider.
 - **Troca da quantidade de LEDs**: a fita é destruída e recriada com `new`, que é o jeito que o README da biblioteca Adafruit NeoPixel recomenda no lugar de `updateLength()`. Durante alguns milissegundos o pino de dados fica solto, o que pode causar um tremido breve na fita. Trocas muitas vezes seguidas não foram testadas em placa.
 - **Memória em fitas longas**: no ESP32, a biblioteca Adafruit NeoPixel aloca, no primeiro envio, um bloco contínuo de cerca de 96 bytes por LED (estimativa a partir do código da biblioteca: cerca de 48 KB com 512 LEDs) e, se não conseguir, **não envia nada e não avisa**. Para evitar isso, o programa mede a memória livre e o maior bloco contínuo antes de criar a fita, deixa `LED_HEAP_RESERVE` bytes de folga e recusa o que não couber: a página oferece só o máximo possível naquele momento e mostra uma mensagem se um pedido for recusado. No boot, se a quantidade salva não couber, ela é reduzida e a página avisa. Essas contas são estimativas e não foram validadas em placa, e a folga padrão de 32 KB é um palpite razoável, não uma medida. Com `DEBUG_TELEMETRY` ligado, o cartão **Recursos da placa** mostra a memória livre e o maior bloco, para você conferir a folga.
 - **Alternativa que não foi adotada**: existe uma forma de enviar os dados sem esse bloco grande, usada pelo componente `led_strip` da Espressif (periférico RMT com *encoder* em fluxo, ou SPI com DMA). Ela exige um driver próprio, não existe na biblioteca da Adafruit e depende da versão do Arduino-ESP32; com o RMT em fluxo, a Espressif alerta para falhas se as interrupções atrasarem, e o rádio fica sempre ativo neste projeto. Por isso não foi incluída sem testes em placa.
@@ -460,8 +470,7 @@ Sobre a página (`docs/index.html`):
 ├── docs/
 │   ├── index.html      (página de controle, publicada no GitHub Pages)
 │   └── sw.js           (faz a página abrir sem internet depois da 1ª visita)
-├── imagens/
-│   └── tela.png        (imagem usada neste README)
+├── imagens/            (imagens usadas neste README)
 └── led_ble_control/
     └── led_ble_control.ino
 ```
@@ -470,13 +479,27 @@ O arquivo `LICENSE` contém o texto completo da GNU GPL v3.
 
 ## Estado dos testes
 
-**Em placa, pelo autor**: as versões anteriores à 1.4.0 foram compiladas, gravadas e usadas, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Não houve um registro detalhado, aparelho por aparelho. A 1.4.0 ainda precisa dessa conferência.
+**Em placa, pelo autor**: as versões anteriores à 1.4.0 foram compiladas, gravadas e usadas, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Não houve um registro detalhado, aparelho por aparelho. As versões da 1.4.0 em diante ainda precisam dessa conferência.
 
-**Em simulação, no computador**: o firmware também é compilado contra imitações das bibliotecas e do hardware, e usado com a página real em um navegador Chromium com Bluetooth simulado, em quatro tamanhos de pacote Bluetooth. Login, comandos, efeitos, áudio, vários aparelhos, troca de pino com reinício, troca de senha, potência e atualização do firmware (inclusive com pacotes perdidos) passaram, assim como os casos corrigidos na 1.4.0. Esses testes não substituem a placa: por exemplo, o tempo real da atualização e a memória com fitas longas só podem ser conferidos nela.
+**Em simulação, no computador**: o firmware também é compilado contra imitações das bibliotecas e do hardware, e usado com a página real em um navegador Chromium com Bluetooth simulado, em quatro tamanhos de pacote Bluetooth. Login, comandos, efeitos, áudio, vários aparelhos, troca de pino com reinício, troca de senha, potência e atualização do firmware (inclusive com pacotes perdidos) passaram, assim como os casos corrigidos da 1.4.0 em diante. Esses testes não substituem a placa: por exemplo, o tempo real da atualização e a memória com fitas longas só podem ser conferidos nela.
 
 **Ainda falta medir**: o alcance, a velocidade e a confiabilidade da atualização pelo Bluetooth, o comportamento com fitas longas, o microfone e a captura de áudio no Bluefy, e a extensão beacio no Safari.
 
 ## Versões
+
+### 1.4.2
+
+- **Página**
+  - Corrigido: ao escolher uma cor na paleta com a fita desligada, ela acendia, mas o botão continuava em "Desligado".
+- **Firmware**
+  - A cor fixa não herda mais o arredondamento que o efeito anterior deixou em cada LED.
+- **README**: imagens dos efeitos, das ligações e da página.
+
+### 1.4.1
+
+- **Firmware**
+  - Corrigido: com fitas muito longas, o Meteoro parava de acelerar perto do fim do slider de velocidade (com 512 LEDs, a partir de 88).
+  - O Fogo e o Meteoro usam um sorteio mais rápido, para aliviar a CPU em fitas longas. O login continua com o gerador do hardware.
 
 ### 1.4.0
 
@@ -500,7 +523,7 @@ Revisão geral do projeto.
 
 ### 1.3 e anteriores
 
-Primeiras versões Bluetooth, com suporte ao Bluefy e o efeito Giroflex da polícia.
+Primeiras versões Bluetooth, com suporte ao Bluefy e o efeito Giroflex da polícia. O histórico completo está nos [commits](https://github.com/IgorIsaiasBanlian/led_ble_control/commits/main) do repositório.
 
 ## Autoria
 
