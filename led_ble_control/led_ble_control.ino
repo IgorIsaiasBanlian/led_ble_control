@@ -60,7 +60,7 @@
 */
 
 // Versão deste firmware. A página mostra este número no cartão "Bluetooth", ao lado da versão dela (PAGE_VERSION).
-#define FW_VERSION "1.4.2"
+#define FW_VERSION "1.4.3"
 
 // ----- DEBUG / TELEMETRIA -----
 //  0 = PRODUÇÃO (padrão): sem telemetria, sem informações de debug na página e sem logs no Serial.
@@ -163,7 +163,7 @@ struct BleClient;   // declarado aqui em cima porque a Arduino IDE cria protóti
 //   9  = botão BOOT que já vem na placa (padrão: não precisa de nenhum componente extra).
 //   Botão externo: ligue um lado do botão ao GPIO escolhido e o outro lado ao GND (sem resistor: usa-se
 //   o resistor interno). Pinos recomendados: 3, 4, 5, 6, 7, 10 (e 0 ou 1 se não forem a fita ou a antena).
-//   Evite: 2 e 8 (pinos de inicialização), 12 a 17 (memória flash do chip) e 18/19 (porta USB).
+//   Evite: 2 e 8 (pinos de inicialização), 11 a 17 (memória flash do chip) e 18/19 (porta USB).
 //   Os pinos 20 e 21 funcionam, desde que "USB CDC On Boot" esteja ativado na Arduino IDE.
 // BUTTON_ACTIVE_LOW: 1 = o botão liga o pino ao GND ao ser apertado (o normal); 0 = liga ao 3,3 V.
 // BUTTON_DEBOUNCE_MS: tempo em que o sinal precisa ficar estável para valer (filtra o "tremido" do botão).
@@ -184,8 +184,8 @@ struct BleClient;   // declarado aqui em cima porque a Arduino IDE cria protóti
   #if (BUTTON_PIN < 0) || (BUTTON_PIN > 21)
     #error "BUTTON_PIN invalido: o ESP32-C3 tem GPIO de 0 a 21."
   #endif
-  #if (BUTTON_PIN >= 12) && (BUTTON_PIN <= 17)
-    #error "BUTTON_PIN de 12 a 17 e a memoria flash do chip: escolha outro pino."
+  #if (BUTTON_PIN >= 11) && (BUTTON_PIN <= 17)
+    #error "BUTTON_PIN de 11 a 17 e a memoria flash do chip: escolha outro pino."
   #endif
   #if (BUTTON_PIN == 18) || (BUTTON_PIN == 19)
     #error "BUTTON_PIN 18 e 19 e a porta USB do chip: escolha outro pino."
@@ -351,6 +351,9 @@ struct State {
 #define FIRST_AUDIO_MODE   12
 #define MODE_BEAT_RIPPLES  17
 const uint8_t NUM_MODES = 19;
+// Versão desta numeração, gravada junto com o efeito: 1 = sem o Giroflex (o 11 era o VU em barra); 2 = a atual. Aumente se
+// renumerar os efeitos e trate a versão antiga em loadState(). O led_web_control usa a mesma chave ("fxv") e os mesmos valores.
+#define FX_NUMBERING       2
 
 // ----- Áudio (modos 12 a 18): dados enviados pela página via Bluetooth -----
 #define NUM_BANDS 16
@@ -1328,8 +1331,14 @@ static void fxSoundColor() {
 //     cor que estiver piscando, para a fita ficar simétrica.
 // Tem contador próprio (polPos), que nunca avança mais de meia piscada por quadro: numa fita muito longa, com quadros
 // espaçados, o ritmo fica mais lento em vez de perder piscadas.
+#ifndef POLICE_CYCLE
 #define POLICE_CYCLE    50.0f    // passos por ciclo completo (vermelho + azul): menor = mais rápido
+#endif
+#ifndef POLICE_FLASHES
 #define POLICE_FLASHES  3        // piscadas de cada lado, por ciclo
+#endif
+static_assert(POLICE_CYCLE >= 10, "POLICE_CYCLE deve ser 10 ou mais.");
+static_assert(POLICE_FLASHES >= 1 && POLICE_FLASHES <= 8, "POLICE_FLASHES deve ficar entre 1 e 8.");
 static void fxPolice() {
   const float half  = POLICE_CYCLE / 2.0f;
   const float flash = half / POLICE_FLASHES;                    // uma piscada + a pausa depois dela
@@ -1491,11 +1500,13 @@ void loadState() {
   st.sp   = prefs.getUChar("sp", st.sp);
   int n   = (int)prefs.getUShort("n", DEFAULT_LEDS);          // quantidade de LEDs escolhida na página
   int pin = (int)prefs.getUChar("pin", (uint8_t)LED_PIN);     // pino de dados escolhido na página
+  int fxv = (int)prefs.getUChar("fxv", 1);                    // numeração usada quando o efeito foi salvo (sem a chave: a antiga)
   prefs.end();
   if (n < 1 || n > MAX_LEDS) n = DEFAULT_LEDS;
   ledPin = ledPinAllowed(pin) ? pin : LED_PIN;                // valor salvo inválido: volta ao padrão do código
   numLeds = n;                                                // a fita é criada no setup() com esta quantidade
   ledsRecalc();
+  if (fxv < 2 && st.mode >= 11) st.mode = 0;      // na numeração antiga o 11 era o VU: não pode virar Giroflex sem ninguém pedir
   if (st.mode >= FIRST_AUDIO_MODE) st.mode = 0;   // modos de áudio dependem da página aberta
   if (st.sp < 1) st.sp = 1;
   if (st.sp > 100) st.sp = 100;
@@ -1509,6 +1520,7 @@ void saveState() {
   prefs.putUChar("b", st.b);
   prefs.putUChar("br", st.br);
   prefs.putUChar("mode", st.mode);
+  prefs.putUChar("fxv", FX_NUMBERING);
   prefs.putUChar("sp", st.sp);
   prefs.putUShort("n", (uint16_t)numLeds);
   prefs.putUChar("pin", (uint8_t)ledPin);

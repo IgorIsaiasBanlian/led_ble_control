@@ -286,7 +286,7 @@ const audNames = ["VU (barra)","Espectro","Pulso (graves)","VU do centro","VU po
                   "Ondas na batida","Cor pelo som"];
 const FIRST_AUDIO = fxNames.length;      // 12: a partir daqui os efeitos reagem ao áudio
 const modes = fxNames.concat(audNames);
-const PAGE_VERSION = "1.4.2";            // aparece na tela inicial e no cartão Bluetooth (o firmware tem a dele: FW_VERSION)
+const PAGE_VERSION = "1.4.3";            // aparece na tela inicial e no cartão Bluetooth (o firmware tem a dele: FW_VERSION)
 // Cores primárias RGB (vermelho, verde, azul), secundárias CMY (ciano, magenta, amarelo) e branco
 const presets = [["#ff0000","Vermelho"],["#00ff00","Verde"],["#0000ff","Azul"],["#00ffff","Ciano"],["#ff00ff","Magenta"],["#ffff00","Amarelo"],["#ffffff","Branco"]];
 let st = {on:1,r:255,g:0,b:120,br:60,mode:0,sp:50,n:32,nmax:512};
@@ -613,7 +613,7 @@ $("bN").onclick = async () => {
 const NB = 16;
 let actx = null, an = null, astream = null, wk = null, wlock = null;
 let tBuf = null, fBuf = null, edges = [], sens = 50;
-let nf = -62, gateOpen = false, lvPeak = -30, bPeak = -45, lastT = 0, lastInfo = 0, abase = "";
+let nf = -62, gateOpen = false, lvPeak = -30, bPeak = -45, lastT = 0;
 
 function amsg(t){ $("amsg").textContent = t; }
 
@@ -717,7 +717,11 @@ function audioTick(){
   if(st.mode >= FIRST_AUDIO && authed && !otaRunning) sendAudio(out);
 }
 
+// Iniciar o áudio tem esperas (a permissão, por exemplo). Este número muda a cada início ou parada: quando uma espera termina,
+// ele mostra se aquele início ainda vale. Sem isso, uma captura atrasada ficaria ligada sem ninguém para encerrá-la.
+let audioTry = 0;
 function stopAudio(){
+  audioTry++;
   if(wk){ wk.terminate(); wk = null; }
   if(wlock){ wlock.release().catch(()=>{}); wlock = null; }
   if(astream){ astream.getTracks().forEach(t => t.stop()); astream = null; }
@@ -732,8 +736,11 @@ function stopAudio(){
 async function keepAwake(){
   try{
     if(!navigator.wakeLock || !an) return;
+    const mine = audioTry;
     const l = await navigator.wakeLock.request("screen");
-    if(an) wlock = l; else l.release();
+    if(mine !== audioTry){ l.release(); return; }    // o áudio parou enquanto a trava era pedida
+    if(wlock) wlock.release().catch(() => {});       // fica só com a mais nova
+    wlock = l;
   }catch(e){}
 }
 document.addEventListener("visibilitychange", () => { if(!document.hidden) keepAwake(); });
@@ -741,13 +748,20 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden) keepA
 async function startAudio(kind){
   if(!navigator.mediaDevices){ amsg("Este navegador só libera o áudio em páginas seguras (HTTPS)."); return; }
   stopAudio();
+  const mine = audioTry;
   amsg("");
   const raw = {echoCancellation:false, noiseSuppression:false, autoGainControl:false};
   try{
     let s;
+    const stale = () => {                            // true se pararam ou começaram de novo durante a espera
+      if(mine === audioTry) return false;
+      s.getTracks().forEach(t => t.stop());
+      return true;
+    };
     if(kind === "screen"){
       if(!navigator.mediaDevices.getDisplayMedia){ amsg("Este navegador não permite capturar o áudio do aparelho. Use o botão Microfone."); return; }
       s = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1}, audio:raw});
+      if(stale()) return;
       if(s.getAudioTracks().length === 0){
         s.getTracks().forEach(t => t.stop());
         amsg("Nenhum áudio foi compartilhado. Na janela do Chrome, escolha uma guia (ou a tela inteira) e marque a opção de compartilhar o áudio.");
@@ -755,12 +769,14 @@ async function startAudio(kind){
       }
     }else{
       s = await navigator.mediaDevices.getUserMedia({audio:raw});
+      if(stale()) return;
     }
     astream = s;
     s.getAudioTracks()[0].onended = stopAudio;
 
     actx = new (window.AudioContext || window.webkitAudioContext)();
     await actx.resume();
+    if(stale()) return;
     const src = actx.createMediaStreamSource(new MediaStream(s.getAudioTracks()));
     an = actx.createAnalyser();
     an.fftSize = 1024;
@@ -769,7 +785,7 @@ async function startAudio(kind){
     tBuf = new Float32Array(an.fftSize);
     fBuf = new Float32Array(an.frequencyBinCount);
     setupEdges(actx.sampleRate, an.frequencyBinCount);
-    nf = -62; gateOpen = false; lvPeak = -30; bPeak = -45; lastT = performance.now(); lastInfo = 0;
+    nf = -62; gateOpen = false; lvPeak = -30; bPeak = -45; lastT = performance.now();
 
     // Relógio num Worker: não é desacelerado quando a guia fica em segundo plano
     const blob = new Blob(["setInterval(function(){postMessage(0)},25)"], {type:"text/javascript"});
@@ -778,11 +794,12 @@ async function startAudio(kind){
     URL.revokeObjectURL(burl);
     wk.onmessage = audioTick;
 
-    abase = kind === "screen" ? "Capturando áudio" : "Microfone ativo";
-    $("astat").textContent = abase;
+    $("astat").textContent = kind === "screen" ? "Capturando áudio" : "Microfone ativo";
     keepAwake();
     if(st.mode < FIRST_AUDIO){ st.mode = FIRST_AUDIO; st.on = 1; render(); tx({mode:FIRST_AUDIO, on:1}); }
   }catch(e){
+    if(mine !== audioTry) return;                    // erro de um início que já não vale
+    stopAudio();                                     // solta o que já tinha sido aberto (o microfone, por exemplo)
     if(window.console) console.log("áudio:", errText(e));
     const n = e && e.name;
     amsg(n === "NotAllowedError" || n === "SecurityError" ? "A permissão para usar o áudio foi negada. Permita o acesso nas configurações do navegador e tente de novo."

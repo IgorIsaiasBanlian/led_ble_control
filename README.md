@@ -6,7 +6,7 @@ Controle uma fita de LEDs RGB endereçável (WS2812B / NeoPixel) por **Bluetooth
 ![IDE](https://img.shields.io/badge/IDE-Arduino-00979D)
 ![LEDs](https://img.shields.io/badge/LEDs-WS2812B%20%2F%20NeoPixel-green)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-GPLv3-blue)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.2-orange)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.3-orange)
 
 <p align="center"><img src="imagens/tela.png" alt="Página de controle no celular: liga e desliga, cor, brilho, velocidade e os 12 efeitos animados" width="300"></p>
 
@@ -293,8 +293,8 @@ Quase todas as opções ficam na seção `CONFIGURAÇÕES`, no topo de `led_ble_
 | `IDLE_REFRESH_MS` | `1000` | De quanto em quanto tempo, em milissegundos, o quadro é reenviado com a fita parada (cor fixa ou apagada) |
 | `FIRE_COOLING` | `90` | Quanto o fogo esfria (maior deixa a chama mais baixa) |
 | `FIRE_SPARKING` | `200` | Chance de nascer uma faísca nova no fogo (0 a 255) |
-| `POLICE_CYCLE` | `50.0` | Duração do ciclo do Giroflex (vermelho + azul), em passos. Menor deixa mais rápido (veja o aviso sobre piscadas) |
-| `POLICE_FLASHES` | `3` | Piscadas de cada lado do Giroflex, por ciclo |
+| `POLICE_CYCLE` | `50.0` | Duração do ciclo do Giroflex (vermelho + azul), em passos. Menor deixa mais rápido (veja o aviso sobre piscadas). O mínimo é 10 |
+| `POLICE_FLASHES` | `3` | Piscadas de cada lado do Giroflex, por ciclo (1 a 8) |
 
 As duas opções do Arco-íris são independentes, então dá para combinar as quatro formas:
 
@@ -334,7 +334,7 @@ A primeira coluna mostra o valor de `RAINBOW_REVERSE` e depois o de `RAINBOW_REV
 ### Outras alterações possíveis no código
 
 - **Cores prontas** da página: a lista `presets`, em `docs/index.html`.
-- **Novos efeitos**: exigem acrescentar o efeito no firmware (função de desenho e número) e na lista da página, que precisam ter a mesma numeração. Os efeitos de música ficam sempre depois dos demais, por isso um efeito animado novo desloca a numeração deles (o Giroflex, por exemplo, empurrou os de música do 11–17 para o 12–18). Ajuste `FIRST_AUDIO_MODE`, `MODE_BEAT_RIPPLES` e `NUM_MODES` no firmware. A placa informa `NUM_MODES` à página, que avisa se a lista dela tiver outro tamanho.
+- **Novos efeitos**: exigem acrescentar o efeito no firmware (função de desenho e número) e na lista da página, que precisam ter a mesma numeração. Os efeitos de música ficam sempre depois dos demais, por isso um efeito animado novo desloca a numeração deles (o Giroflex, por exemplo, empurrou os de música do 11–17 para o 12–18). Ajuste `FIRST_AUDIO_MODE`, `MODE_BEAT_RIPPLES` e `NUM_MODES` no firmware. A placa informa `NUM_MODES` à página, que avisa se a lista dela tiver outro tamanho. Se a numeração mudar, aumente também `FX_NUMBERING` e trate a versão antiga em `loadState()`: assim uma placa atualizada não liga num efeito diferente do que estava salvo.
 
 O código valida várias opções na compilação e mostra um erro claro quando o valor é inválido (por exemplo, `LED_PIN` entre 11 e 19 ou `BLE_TX_DBM` fora da lista).
 
@@ -486,6 +486,14 @@ O arquivo `LICENSE` contém o texto completo da GNU GPL v3.
 **Ainda falta medir**: o alcance, a velocidade e a confiabilidade da atualização pelo Bluetooth, o comportamento com fitas longas, o microfone e a captura de áudio no Bluefy, e a extensão beacio no Safari.
 
 ## Versões
+
+### 1.4.3
+
+- **Página**
+  - Corrigido: o microfone podia continuar ligado, com a tela dizendo "Parado", depois de dois toques seguidos em **Microfone**, de um **Parar** durante o pedido de permissão ou de um erro ao iniciar.
+- **Firmware**
+  - Corrigido: uma placa que tinha o antigo efeito 11 (VU em barra) salvo ligava no Giroflex depois da atualização. Se você já tinha escolhido o Giroflex, a placa volta uma única vez em cor sólida depois de atualizar: basta escolher o efeito de novo.
+  - `BUTTON_PIN` não aceita mais o GPIO 11, e `POLICE_CYCLE` e `POLICE_FLASHES` são conferidos na compilação.
 
 ### 1.4.2
 
