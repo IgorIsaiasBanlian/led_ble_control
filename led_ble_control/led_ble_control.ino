@@ -3,7 +3,7 @@
   Controle de fita de LEDs RGB endereçável (WS2812B / NeoPixel) por Bluetooth LE, a partir de uma página
   Web (Web Bluetooth) hospedada na internet, por exemplo no GitHub Pages. A placa (ESP32-C3) não usa Wi-Fi.
 
-  Autoria: Igor Isaias Banlian, com a ajuda do Claude Sonnet 5.5 (Anthropic).
+  Autoria: Igor Isaias Banlian, com a ajuda do Claude Sonnet 5.5 e do Claude Opus 5.6 (Anthropic).
 
   Copyright (C) 2026 Igor Isaias Banlian
   SPDX-License-Identifier: GPL-3.0-only
@@ -59,6 +59,9 @@
   atualização a fita mostra uma barra azul de progresso; ao terminar fica verde (vermelha = erro).
 */
 
+// Versão deste firmware. A página mostra este número no cartão "Bluetooth", ao lado da versão dela (PAGE_VERSION).
+#define FW_VERSION "1.4.0"
+
 // ----- DEBUG / TELEMETRIA -----
 //  0 = PRODUÇÃO (padrão): sem telemetria, sem informações de debug na página e sem logs no Serial.
 //  1 = DEBUG: liga o cartão "Recursos da placa" da página (memória, temperatura, CPU, tempo ligada,
@@ -80,8 +83,8 @@
 #include <NimBLEDevice.h>
 #include <Update.h>
 #include <esp_random.h>
-#include <esp_system.h>   // esp_reset_reason(): detecta reinício por queda de tensão (brownout)
-#include <driver/gpio.h>    // gpio_reset_pin(): desconecta um pino de qualquer sinal de periférico
+#include <esp_system.h>      // esp_reset_reason(): detecta reinício por queda de tensão (brownout)
+#include <driver/gpio.h>     // gpio_reset_pin(): desconecta um pino de qualquer sinal de periférico
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/stream_buffer.h>
@@ -120,7 +123,6 @@
 #ifndef CPU_MHZ
 #define CPU_MHZ 160
 #endif
-
 
 // ----- Bluetooth -----
 #ifndef BLE_NAME
@@ -254,6 +256,10 @@ struct BleClient;   // declarado aqui em cima porque a Arduino IDE cria protóti
 // Em fitas longas o intervalo aumenta sozinho: o envio leva ~30 µs por LED (veja gFrameUs).
 #define FRAME_MS         10
 
+// Com a fita parada (cor fixa ou apagada) nada muda, então nada precisaria ser enviado. Mesmo assim o quadro é reenviado neste
+// intervalo (ms): assim a fita se recupera sozinha se a fonte dela for ligada depois da placa ou se um ruído trocar alguma cor.
+#define IDLE_REFRESH_MS  1000
+
 // Curva de gama do slider de brilho. O olho não percebe luz de forma linear: sem isso, metade
 // do curso do slider parece "tudo igual". Com 2.2 cada passo do slider parece o mesmo aumento.
 // (Use 1.0 para um slider linear.)
@@ -266,7 +272,6 @@ struct BleClient;   // declarado aqui em cima porque a Arduino IDE cria protóti
 // Abaixo deste brilho (≈12% do máximo real) as cores fixas usam "dithering": a placa alterna entre
 // níveis vizinhos a cada quadro para a cor continuar exata mesmo com poucos níveis disponíveis.
 #define DITHER_BELOW 8224
-
 
 // ----- Login e atualização pelo Bluetooth -----
 #define DEFAULT_USER       "admin"      // login de FÁBRICA (a página permite trocar)
@@ -351,10 +356,10 @@ const uint8_t NUM_MODES = 19;
 #define NUM_BANDS 16
 uint8_t       audioT = 0;                 // nível geral recebido (0-255)
 uint8_t       bandsT[NUM_BANDS];          // bandas de frequência recebidas (0-255)
-unsigned long lastAudioMs = 0;
+volatile uint32_t lastAudioMs = 0;        // escrito pela tarefa do Bluetooth
 float         lvl = 0, peak = 0;          // nível suavizado e marcador de pico
 float         bandSm[NUM_BANDS];          // bandas suavizadas
-unsigned long peakHold = 0;
+uint32_t      peakHold = 0;
 
 // 12800 é divisível por 100 (Respirar) e por 128 (Arco-íris). Nos efeitos que andam pela fita a fase é multiplicada
 // por numLeds/32, e 12800·N/32 = 400·N é múltiplo de N e de 2N: a fase pode "dar a volta" sem saltos visíveis
@@ -373,7 +378,6 @@ uint8_t       tw[MAX_LEDS];   // intensidades do efeito "cintilar"
 #if DEBUG_TELEMETRY
 float         frameCostUs = 0;       // custo médio de desenhar+enviar um quadro (µs), para diagnóstico
 #endif
-
 
 // Declarações antecipadas (usadas antes de serem definidas)
 static void advSetup();
@@ -622,7 +626,6 @@ static void registerFail() {
   }
 }
 
-
 // ----- Desafio de uso único, um por conexão
 static void nonceCreate(BleClient& c) {
   randHexStr(c.nonce, 16);
@@ -655,7 +658,6 @@ static bool validUserName(const char* u) {
   }
   return true;
 }
-
 
 // ----- Troca de usuário/senha -----
 // A página prova que sabe a senha ATUAL e manda a chave nova CIFRADA (quem escuta o ar não a descobre):
@@ -790,18 +792,25 @@ static bool buttonPressedEvent() {
 #endif
 // ===== BUTTON_MODULE_END =====
 
-// ---------------------------- Efeitos ----------------------------
+// ---------------------------- Velocidade e áudio dos efeitos ----------------------------
 
 // Passos por segundo, com escala exponencial: cada ponto do slider muda a
 // velocidade pela mesma proporção, o que o olho percebe como linear.
 float stepRate() {
-  return RATE_MIN * powf(RATE_MAX / RATE_MIN, (st.sp - 1) / 99.0f);
+  static int   lastSp = -1;
+  static float rate   = RATE_MIN;
+  if (st.sp != lastSp) {                         // só recalcula quando o slider muda (powf é lento sem FPU)
+    lastSp = st.sp;
+    rate = RATE_MIN * powf(RATE_MAX / RATE_MIN, (st.sp - 1) / 99.0f);
+  }
+  return rate;
 }
 
 // Suaviza os dados de áudio: subida instantânea, queda gradual (como um VU real)
 void updateAudio(float dt) {
-  unsigned long now = millis();
-  bool fresh = (now - lastAudioMs) < 600;   // sem dados há 0,6 s -> apaga suavemente
+  uint32_t last = lastAudioMs;              // lido ANTES de millis(): um pacote que chegue entre os dois não pode deixar a conta negativa
+  uint32_t now  = millis();
+  bool fresh = (now - last) < 600;          // sem dados há 0,6 s -> apaga suavemente
   float fall = 450.0f * dt;
 
   float t = fresh ? audioT : 0;
@@ -815,7 +824,7 @@ void updateAudio(float dt) {
   }
 
   if (lvl >= peak) { peak = lvl; peakHold = now + 350; }
-  else if (now > peakHold) { peak -= 120.0f * dt; if (peak < lvl) peak = lvl; }
+  else if ((int32_t)(now - peakHold) > 0) { peak -= 120.0f * dt; if (peak < lvl) peak = lvl; }
 }
 
 // ===== FX_MODULE_BEGIN =====
@@ -875,9 +884,10 @@ static void putPx(int i, uint8_t r, uint8_t g, uint8_t b) {
 }
 
 // "Tempo da animação": o slider de velocidade acelera/desacelera as simulações físicas
+// (o limite evita saltos depois de um quadro atrasado, sem frear as fitas longas, que têm quadros mais espaçados)
 static float simDt() {
   float d = gDt * (stepRate() / 30.0f);
-  return d > 0.06f ? 0.06f : d;
+  return d > 0.12f ? 0.12f : d;
 }
 static inline uint8_t clamp8(float v) { return v <= 0.0f ? 0 : (v >= 255.0f ? 255 : (uint8_t)v); }
 static inline float   frand()         { return random(10000) / 10000.0f; }
@@ -908,6 +918,7 @@ static bool    rkOn = false;
 static float   rkPos = 0, rkVel = 0, rkWait = 0.3f, flashPos = 0, flashAmt = 0;
 static float   sunT = 0;                       // nascer do sol (0..1)
 static float   gfHue = 0;                      // VU por frequência
+static float   polPos = 0;                     // giroflex: posição dentro do ciclo
 struct Pulse { float r, amp; uint16_t hue; bool on; };
 static Pulse   pulses[MAX_PULSES];             // ondas na batida
 static uint16_t pulseHue = 0;
@@ -915,12 +926,13 @@ static uint8_t beatStr = 0;                    // preenchidos quando chega o áu
 static bool    beatNew = false;
 
 static void resetEffects() {
+  phase = 0; twAcc = 0; twAccS = 0;            // sem isto o efeito novo começaria no meio (o Scanner acendia um trecho inteiro)
   memset(heat, 0, sizeof(heat));  memset(met, 0, sizeof(met));   metPos = 0;
   memset(sc, 0, sizeof(sc));      scPrev = 0;
   memset(tw, 0, sizeof(tw));
   memset(sparks, 0, sizeof(sparks));
   rkOn = false; rkWait = 0.3f; flashAmt = 0;
-  sunT = 0; gfHue = 0;
+  sunT = 0; gfHue = 0; polPos = 0;
   memset(pulses, 0, sizeof(pulses));
   beatNew = false;
 }
@@ -1295,37 +1307,31 @@ static void fxSoundColor() {
   }
   for (int i = 0; i < numLeds; i++) putPx(i, R, G, B);
 }
-// ---- Giroflex da polícia (régua): a metade de baixo da fita pisca em vermelho e a de cima em azul, alternadas ----
-// Cada lado dá 3 piscadas rápidas, depois é a vez do outro. Ignora a cor escolhida (é sempre vermelho e azul) e obedece
-// ao brilho e à velocidade. Funciona com qualquer quantidade de LEDs:
+
+// ---- Giroflex da polícia (régua): a 1ª metade da fita pisca em vermelho e a 2ª em azul, alternadas ----
+// Cada lado dá POLICE_FLASHES piscadas, depois é a vez do outro. Ignora a cor escolhida (é sempre vermelho e azul) e
+// obedece ao brilho e à velocidade. Funciona com qualquer quantidade de LEDs:
 //   - 1 LED: ele alterna entre vermelho e azul;
-//   - 2 ou mais: o 1º lado é o vermelho (início da fita) e o 2º é o azul (fim); com quantidade ímpar, o LED do meio
-//     acompanha a cor que estiver piscando, para a fita ficar simétrica.
-// O ciclo completo (vermelho + azul) dura 50 passos de fase, número que divide PHASE_WRAP (sem salto ao dar a volta).
-// Em fita longa os quadros são mais espaçados (gFrameUs): cada piscada e cada pausa duram ao menos ~1,2 quadro, senão
-// uma piscada rápida cairia entre dois quadros e não apareceria.
-#define POLICE_CYCLE    50.0f    // passos de fase por ciclo completo (vermelho + azul)
+//   - 2 ou mais: o começo da fita é o lado vermelho e o fim é o azul; com quantidade ímpar, o LED do meio acompanha a
+//     cor que estiver piscando, para a fita ficar simétrica.
+// Tem contador próprio (polPos), que nunca avança mais de meia piscada por quadro: numa fita muito longa, com quadros
+// espaçados, o ritmo fica mais lento em vez de perder piscadas.
+#define POLICE_CYCLE    50.0f    // passos por ciclo completo (vermelho + azul): menor = mais rápido
 #define POLICE_FLASHES  3        // piscadas de cada lado, por ciclo
 static void fxPolice() {
-  const float half = POLICE_CYCLE / 2.0f;
-  const float sub  = half / POLICE_FLASHES;                     // duração de uma piscada + a pausa depois dela
-  float p = fmodf(phase, POLICE_CYCLE);
-  bool  redTurn = p < half;
-  float f = fmodf(redTurn ? p : p - half, sub) / sub;           // 0..1 dentro da piscada atual
-  float framePhase = stepRate() * (gFrameUs / 1000000.0f);      // passos de fase que passam entre dois quadros
-  float minFrac = 1.2f * framePhase / sub;                      // fração mínima para durar ~1,2 quadro
-  float onFrac  = 0.5f;
-  if (onFrac < minFrac)        onFrac = minFrac;                // piscada nunca mais curta que um quadro
-  if (onFrac > 1.0f - minFrac) onFrac = 1.0f - minFrac;         // a pausa também não
-  if (onFrac < 0.2f)           onFrac = 0.2f;
-  if (onFrac > 0.8f)           onFrac = 0.8f;
-  bool on = f < onFrac;
+  const float half  = POLICE_CYCLE / 2.0f;
+  const float flash = half / POLICE_FLASHES;                    // uma piscada + a pausa depois dela
+  float adv = stepRate() * gDt;
+  if (adv > flash * 0.49f) adv = flash * 0.49f;
+  polPos = fmodf(polPos + adv, POLICE_CYCLE);
+  bool red = polPos < half;                                     // de quem é a vez
+  bool on  = fmodf(red ? polPos : polPos - half, flash) < flash * 0.5f;
   int  side = numLeds / 2;                                      // LEDs de cada lado (0 com 1 LED)
+  int  from = red ? 0 : side;                                   // o LED do meio (quantidade ímpar) entra nos dois lados
+  int  to   = red ? numLeds - side : numLeds;
   for (int i = 0; i < numLeds; i++) {
-    if (!on)                       putPx(i, 0, 0, 0);
-    else if (i < side)             putPx(i, redTurn ? 255 : 0, 0, 0);
-    else if (i >= numLeds - side)  putPx(i, 0, 0, redTurn ? 0 : 255);
-    else                           putPx(i, redTurn ? 255 : 0, 0, redTurn ? 0 : 255);   // LED do meio (quantidade ímpar)
+    bool lit = on && i >= from && i < to;
+    putPx(i, (lit && red) ? 255 : 0, 0, (lit && !red) ? 255 : 0);
   }
 }
 // ===== FX_MODULE_END =====
@@ -1345,7 +1351,7 @@ void renderEffect(int whole, int wholeS) {     // whole = passos de tempo; whole
       base = (uint16_t)(-(int32_t)base);               // tempo com o sinal trocado: as cores andam para o FIM da fita
 #endif
       for (int i = 0; i < numLeds; i++) {
-        uint16_t hue = base + (uint16_t)(i * (65536UL / numLeds));
+        uint16_t hue = base + (uint16_t)((uint32_t)i * 65536UL / (uint32_t)numLeds);
 #if RAINBOW_REVERSE_COLORS
         hue = (uint16_t)(-(int32_t)hue);               // ordem das cores invertida; o sentido do movimento continua o de RAINBOW_REVERSE
 #endif
@@ -1505,7 +1511,7 @@ String stateJson() {
   j += "\"g\":"    + String(st.g) + ",";
   j += "\"b\":"    + String(st.b) + ",";
   j += "\"br\":"   + String(st.br) + ",";
-  j += "\"mode\":" + String(st.mode) + ",";
+  j += "\"mode\":" + String(st.mode) + ",\"modes\":" + String((int)NUM_MODES) + ",";   // modes: a página avisa se a lista dela for outra
   j += "\"n\":" + String(numLeds) + ",\"nmax\":" + String(ledsFeasibleMax()) + ",";
   if (ledsReducedFrom > 0) j += "\"nred\":" + String(ledsReducedFrom) + ",";
   j += "\"pin\":" + String(ledPin) + ",\"pins\":[";
@@ -1555,9 +1561,7 @@ void applyCommand(const String& s) {
     int eq = kv.indexOf('=');
     if (eq > 0) {
       String key = kv.substring(0, eq), val = kv.substring(eq + 1);
-      // pino e quantidade de LEDs: texto que não é número ("abc", vazio) NÃO pode virar 0 (0 é um pino válido!)
-      if ((key == "pin" || key == "n") && !intText(val)) { start = amp + 1; continue; }
-      applyKV(key, val.toInt());
+      if (intText(val)) applyKV(key, val.toInt());   // texto que não é número ("abc", vazio) NÃO pode virar 0 (0 é um pino válido!)
     }
     start = amp + 1;
   }
@@ -1603,13 +1607,15 @@ static void bleSend(uint16_t handle, const String& json) {
   String msg = "\n" + json + "\n";                // o '\n' do começo isola restos de uma mensagem perdida
   int mtu = bleServer->getPeerMTU(handle);
   size_t chunk = mtu > 23 ? (size_t)(mtu - 3) : 20;
+  if (chunk > 512) chunk = 512;                   // tamanho máximo de um valor no Bluetooth LE
   const uint8_t* p = (const uint8_t*)msg.c_str();
   size_t left = msg.length();
   while (left > 0) {
     size_t n = left < chunk ? left : chunk;
     int tries = 0;
     while (!chEvt->notify(p, n, handle)) {        // fila do rádio cheia: espera um pouco
-      if (++tries > 40) return;                   // o aparelho sumiu: desiste
+      ble_gap_conn_desc d;
+      if (++tries > 40 || ble_gap_conn_find(handle, &d) != 0) return;   // demorou demais ou o aparelho já saiu: desiste
       delay(5);
     }
     p += n;
@@ -1727,6 +1733,7 @@ static String statusJson(BleClient& c) {
   j += "\"txtrial\":" + String(tpSecondsLeft()) + ",";
   j += "\"txauto\":" + String(tpAuto ? 1 : 0) + ",";
   j += "\"ota\":" + String((int)OTA_ENABLED) + ",";
+  j += "\"fw\":\"" FW_VERSION "\",";
   j += "\"debug\":" + String((int)DEBUG_TELEMETRY) + "}";
   return j;
 }
@@ -1871,7 +1878,8 @@ static void otaTick() {
     ESP.restart();
   }
   if (otaGap && millis() - otaLastResend > 200) { otaGap = false; otaResend(); }
-  if (millis() - otaLastData > OTA_TIMEOUT_MS) otaEnd("timeout");
+  uint32_t last = otaLastData;                         // lido ANTES de millis(): se um pacote chegasse entre os dois, a conta
+  if (millis() - last > OTA_TIMEOUT_MS) otaEnd("timeout");   // ficaria negativa e a atualização seria cancelada sem motivo
 }
 #endif
 // ===== OTA_MODULE_END =====
@@ -1958,7 +1966,8 @@ static void handleCommand(BleClient& c, const String& line) {
 
   // ----- Depois do login -----
   if (otaActive && (verb == "set" || verb == "leds" || verb == "name" || verb == "passwd")) {   // outro aparelho, no meio de uma atualização
-    if (verb != "set") sendClient(c, "{\"t\":\"" + verb + "\",\"ok\":0,\"err\":\"busy\"}");
+    if (verb == "set") sendClient(c, stateJson());        // a página volta a mostrar o que a placa tem de verdade
+    else sendClient(c, "{\"t\":\"" + verb + "\",\"ok\":0,\"err\":\"busy\"}");
     return;
   }
   if (verb == "set") {
@@ -1993,7 +2002,8 @@ static void handleCommand(BleClient& c, const String& line) {
     sendClient(c, String("{\"t\":\"name\",\"ok\":") + (ok ? "1" : "0") + "}");
     if (ok) sendClient(c, statusJson(c));
   } else if (verb == "power") {
-    if (!tpTrialStart((int)argGet(args, "q").toInt())) { sendClient(c, "{\"t\":\"power\",\"ok\":0}"); return; }
+    String q = argGet(args, "q");
+    if (!intText(q) || !tpTrialStart((int)q.toInt())) { sendClient(c, "{\"t\":\"power\",\"ok\":0}"); return; }
     sendClient(c, "{\"t\":\"power\",\"ok\":1,\"q\":" + String(tpDbm) + ",\"sec\":" + String((int)(TP_TRIAL_MS / 1000UL)) + "}");
   } else if (verb == "keep") {
     sendClient(c, String("{\"t\":\"keep\",\"ok\":") + (tpConfirm() ? "1" : "0") + "}");
@@ -2022,12 +2032,20 @@ static void queueEvent(uint8_t type, uint16_t handle, char* data) {
   if (xQueueSend(bleQueue, &e, pdMS_TO_TICKS(50)) != pdTRUE && data) free(data);
 }
 
+// O número da conexão é reaproveitado: ao conectar ou cair, o login anterior é anulado na hora, sem esperar a fila
+static void authClear(uint16_t handle) {
+  BleClient* c = clientByHandle(handle);
+  if (c) c->authed = false;
+}
+
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, NimBLEConnInfo& info) override {
+    authClear(info.getConnHandle());
     s->updateConnParams(info.getConnHandle(), BLE_CONN_MIN_INTERVAL, BLE_CONN_MAX_INTERVAL, 0, 400);   // 400 = 4 s sem sinal derruba
     queueEvent(LEDQ_CONNECT, info.getConnHandle(), nullptr);
   }
   void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int) override {
+    authClear(info.getConnHandle());
     queueEvent(LEDQ_DISCONNECT, info.getConnHandle(), nullptr);
   }
 };
@@ -2108,18 +2126,18 @@ static void bleTick() {
   int budget = 8;                                              // não deixa uma rajada parar a animação
   while (budget-- > 0 && xQueueReceive(bleQueue, &e, 0) == pdTRUE) {
     BleClient* c = clientByHandle(e.handle);
-    if (e.type == LEDQ_CONNECT) {
+    if (e.type == LEDQ_CONNECT || (e.type == LEDQ_COMMAND && !c)) {   // comando de quem não está na lista: o aviso de conexão se perdeu
       if (!c) for (int i = 0; i < BLE_MAX_CLIENTS; i++) if (!clients[i].used) { c = &clients[i]; break; }
-      if (!c) { bleServer->disconnect(e.handle); continue; }   // sem vaga
+      if (!c) { bleServer->disconnect(e.handle); free(e.data); continue; }   // sem vaga
       c->authed = false;
       c->nonce[0] = 0;
       c->handle = e.handle;
       c->since = millis();
       c->used = true;
-    } else if (e.type == LEDQ_DISCONNECT) {
-      if (c) dropClient(*c);
-    } else {
-      if (c) handleCommand(*c, String(e.data));
+    }
+    if (e.type == LEDQ_DISCONNECT && c) dropClient(*c);
+    if (e.type == LEDQ_COMMAND) {
+      handleCommand(*c, String(e.data));
       free(e.data);
     }
   }
@@ -2193,12 +2211,14 @@ void loop() {
 #endif
 
   unsigned long nowUs = micros();
+  static unsigned long lastShowUs = 0;                        // último envio à fita (veja IDLE_REFRESH_MS)
 
   if (!st.on) {
     if (!wasOff) {
       strip->clear();
       strip->show();
       wasOff = true;
+      lastShowUs = nowUs;
     }
     lastFrameUs = nowUs;
   } else {
@@ -2233,10 +2253,17 @@ void loop() {
       uint32_t t0 = micros();
 #endif
       renderEffect(whole, wholeS);
+      lastShowUs = nowUs;
 #if DEBUG_TELEMETRY
       frameCostUs += ((float)(micros() - t0) - frameCostUs) * 0.1f;   // média móvel do custo do quadro
 #endif
     }
+  }
+
+  // Fita parada: reenvia o mesmo quadro de tempos em tempos
+  if (nowUs - lastShowUs >= IDLE_REFRESH_MS * 1000UL) {
+    strip->show();
+    lastShowUs = nowUs;
   }
 
   // Salva na memória flash 0,6 s após a última alteração (sem desgastar: só grava quando você solta o slider)
@@ -2244,7 +2271,6 @@ void loop() {
     saveState();
     dirty = false;
   }
-
 
   delay(1);   // cede tempo à pilha Bluetooth (o ESP32-C3 tem um núcleo só)
 }

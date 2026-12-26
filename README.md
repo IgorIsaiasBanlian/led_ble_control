@@ -6,11 +6,14 @@ Controle uma fita de LEDs RGB endereçável (WS2812B / NeoPixel) por **Bluetooth
 ![IDE](https://img.shields.io/badge/IDE-Arduino-00979D)
 ![LEDs](https://img.shields.io/badge/LEDs-WS2812B%20%2F%20NeoPixel-green)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-GPLv3-blue)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.0-orange)
 
-Criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5**. Licença: [GNU GPL v3](#licença).
+<p align="center"><img src="imagens/tela.png" alt="Página de controle: liga e desliga, cor, brilho, velocidade e efeitos" width="300"></p>
+
+Criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5** e do **Claude Opus 5.6**. Licença: [GNU GPL v3](#licença).
 
 > [!NOTE]
-> O projeto já foi compilado, gravado e usado em placa pelo autor, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Alguns itens ainda não foram medidos, como o alcance, a velocidade da atualização pelo Bluetooth e o uso com fitas muito longas. Veja [Estado dos testes](#estado-dos-testes).
+> As versões anteriores foram compiladas, gravadas e usadas em placa pelo autor, com a página aberta no iPhone (Bluefy) e em outros aparelhos. As mudanças da 1.4.0 foram testadas só em simulação até agora. Alguns itens ainda não foram medidos, como o alcance, a velocidade da atualização pelo Bluetooth e o uso com fitas muito longas. Veja [Estado dos testes](#estado-dos-testes).
 
 ## Sumário
 
@@ -31,17 +34,18 @@ Criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5**. Licen�
 - [Para desenvolvedores](#para-desenvolvedores)
 - [Estrutura do repositório](#estrutura-do-repositório)
 - [Estado dos testes](#estado-dos-testes)
+- [Versões](#versões)
 - [Autoria](#autoria)
 - [Licença](#licença)
 - [Créditos](#créditos)
 
 ## Visão geral
 
-O ESP32-C3 se anuncia por Bluetooth Low Energy (BLE) com o nome `LED-Controller`. Você abre a página no celular ou no computador, toca em **Conectar por Bluetooth**, entra com usuário e senha e controla a fita em tempo real: cor, brilho, velocidade, 18 efeitos (11 animados e 7 que reagem à música), quantidade de LEDs e até o pino de dados da fita.
+O ESP32-C3 se anuncia por Bluetooth Low Energy (BLE) com o nome `LED-Controller`. Você abre a página no celular ou no computador, toca em **Conectar por Bluetooth**, entra com usuário e senha e controla a fita em tempo real: cor, brilho, velocidade, 19 efeitos (12 animados e 7 que reagem à música), quantidade de LEDs e até o pino de dados da fita.
 
 Como funciona, em resumo:
 
-- A página (pasta `docs/`) é entregue por um servidor de páginas, como o GitHub Pages. Depois da primeira visita ela fica guardada no aparelho e abre mesmo sem internet.
+- A página (pasta `docs/`) é entregue por um servidor de páginas, como o GitHub Pages. Depois da primeira visita ela fica guardada no aparelho e abre mesmo sem internet. Com internet, ela confere sozinha se há uma versão mais nova.
 - A página conversa com a placa por um serviço BLE próprio. Os comandos não passam pela internet.
 - Para os efeitos musicais, o **navegador** analisa o som e envia à placa apenas níveis de volume e de frequência. O áudio em si não sai do aparelho.
 - Os ajustes ficam salvos na memória flash da placa e voltam depois de desligar.
@@ -54,6 +58,7 @@ Como funciona, em resumo:
 - Brilho com curva de gama: cada passo do slider parece o mesmo aumento. Em 1% a fita já acende, e em 0% apaga de verdade.
 - Em brilho baixo, as cores fixas usam *dithering* (alternância entre níveis vizinhos) para manter a cor correta.
 - Velocidade em escala exponencial, de 6 a 150 passos por segundo.
+- Com a cor parada, o quadro é reenviado à fita a cada segundo: ela se recupera sozinha se a fonte for ligada depois da placa.
 - Botão físico opcional para ligar e desligar (por padrão usa o botão BOOT da placa).
 - Até 3 aparelhos podem ficar conectados ao mesmo tempo: uma mudança feita em um aparece nos outros.
 
@@ -79,7 +84,10 @@ Efeitos animados (a cor escolhida vale onde indicado):
 | 8 | Scanner | Um ponto vai e volta, deixando rastro | Sim |
 | 9 | Fogos de artifício | Um foguete sobe e explode em faíscas coloridas | Não |
 | 10 | Nascer do sol | Do vermelho escuro ao branco quente; o slider de velocidade define a duração, de 60 minutos a 1 minuto | Não |
-| 11 | Giroflex da polícia | Imita um giroflex em régua: a metade do começo da fita dá 3 piscadas vermelhas, depois a metade do fim dá 3 piscadas azuis, e assim por diante. O slider de velocidade muda o ritmo | Não (é sempre vermelho e azul) |
+| 11 | Giroflex da polícia | Imita um giroflex em régua: a metade do começo da fita dá 3 piscadas vermelhas, depois a metade do fim dá 3 piscadas azuis, e assim por diante. O slider de velocidade muda o ritmo. Com quantidade ímpar, o LED do meio acompanha a cor da vez | Não (é sempre vermelho e azul) |
+
+> [!WARNING]
+> O **Giroflex da polícia** pisca forte: são cerca de 3,5 piscadas por segundo com a velocidade em 50, e 18 por segundo em 100. Luzes piscando mais de 3 vezes por segundo podem provocar crises em pessoas com epilepsia fotossensível; com a velocidade abaixo de 45 ele fica dentro desse limite. O efeito é decorativo: não use em veículos, porque luzes que imitam as de emergência costumam ser proibidas nas vias públicas.
 
 Efeitos que reagem à música (precisam do áudio capturado pela página):
 
@@ -103,7 +111,8 @@ Efeitos que reagem à música (precisam do áudio capturado pela página):
 ### Bluetooth
 
 - Conexão direta entre o aparelho e a placa, sem roteador.
-- Se a conexão cair (ou a placa reiniciar), a página tenta reconectar sozinha e entra com a mesma conta.
+- Se a conexão cair (ou a placa reiniciar), a página tenta reconectar sozinha e entra com a mesma conta. Um botão permite cancelar e escolher outra placa.
+- A página mostra a versão do firmware e avisa se a placa estiver com um firmware de outra versão.
 - O **nome da placa** pode ser trocado pela página, útil quando há mais de uma por perto.
 - A **potência do rádio** é ajustável pela página: a nova potência é testada por 25 segundos e volta sozinha ao valor anterior se você não confirmar. Se a placa reiniciar por queda de tensão, ela reduz a potência sozinha.
 
@@ -176,7 +185,7 @@ Instale em **Ferramentas > Gerenciar Bibliotecas**:
 | `Adafruit NeoPixel` | Adafruit | Controle dos LEDs |
 | `NimBLE-Arduino` (**2.6.0 ou mais nova**) | h2zero | Bluetooth LE |
 
-Versões da NimBLE-Arduino anteriores à 2.6.0 não compilam no Arduino-ESP32 4.x. A biblioteca `BLE` que vem com o núcleo **não** é usada. `Update`, `Preferences` e as funções `esp_*` já vêm com o suporte ao ESP32.
+Versões da NimBLE-Arduino anteriores à 2.6.0 não compilam no Arduino-ESP32 4.x. A 2.6.1 só traz correções e pode ser usada. A biblioteca `BLE` que vem com o núcleo **não** é usada. `Update`, `Preferences` e as funções `esp_*` já vêm com o suporte ao ESP32.
 
 A biblioteca `WebSockets`, da versão Wi-Fi, não é mais necessária.
 
@@ -243,7 +252,7 @@ A lista de pinos oferecida pela página **não inclui** o GPIO 9 (botão BOOT), 
 
 ## O que você pode mudar editando o código
 
-As opções ficam na seção `CONFIGURAÇÕES`, no topo de `led_ble_control.ino`. Altere o valor da linha `#define` (ou da constante) correspondente e grave de novo.
+Quase todas as opções ficam na seção `CONFIGURAÇÕES`, no topo de `led_ble_control.ino` (`DEBUG_TELEMETRY` fica logo antes dela; `FIRE_*` e `POLICE_*`, junto dos efeitos). Altere o valor da linha `#define` (ou da constante) correspondente e grave de novo.
 
 ### Placa e desempenho
 
@@ -272,8 +281,11 @@ As opções ficam na seção `CONFIGURAÇÕES`, no topo de `led_ble_control.ino`
 | `RAINBOW_REVERSE` | `1` | Sentido do **movimento** do Arco-íris: `0` = as cores andam em direção ao início da fita (o lado da placa, onde entra o fio de dados); `1` = em direção ao fim. Não altera a ordem das cores. Aceita só 0 ou 1 |
 | `RAINBOW_REVERSE_COLORS` | `1` | **Ordem** das cores do Arco-íris ao longo da fita, do início para o fim: `0` = vermelho, amarelo, verde, ciano, azul, magenta; `1` = vermelho, magenta, azul, ciano, verde, amarelo. Não altera o sentido do movimento. Aceita só 0 ou 1 |
 | `FRAME_MS` | `10` | Intervalo entre quadros das animações, em milissegundos |
+| `IDLE_REFRESH_MS` | `1000` | De quanto em quanto tempo, em milissegundos, o quadro é reenviado com a fita parada (cor fixa ou apagada) |
 | `FIRE_COOLING` | `90` | Quanto o fogo esfria (maior deixa a chama mais baixa) |
 | `FIRE_SPARKING` | `200` | Chance de nascer uma faísca nova no fogo (0 a 255) |
+| `POLICE_CYCLE` | `50.0` | Duração do ciclo do Giroflex (vermelho + azul), em passos. Menor deixa mais rápido (veja o aviso sobre piscadas) |
+| `POLICE_FLASHES` | `3` | Piscadas de cada lado do Giroflex, por ciclo |
 
 As duas opções do Arco-íris são independentes, então dá para combinar as quatro formas:
 
@@ -313,7 +325,7 @@ A primeira coluna mostra o valor de `RAINBOW_REVERSE` e depois o de `RAINBOW_REV
 ### Outras alterações possíveis no código
 
 - **Cores prontas** da página: a lista `presets`, em `docs/index.html`.
-- **Novos efeitos**: exigem acrescentar o efeito no firmware (função de desenho e número) e na lista da página, que precisam ter a mesma numeração. Os efeitos de música ficam sempre depois dos demais, por isso um efeito animado novo desloca a numeração deles (o Giroflex, por exemplo, empurrou os de música do 11–17 para o 12–18). Ajuste `FIRST_AUDIO_MODE`, `MODE_BEAT_RIPPLES` e `NUM_MODES` no firmware.
+- **Novos efeitos**: exigem acrescentar o efeito no firmware (função de desenho e número) e na lista da página, que precisam ter a mesma numeração. Os efeitos de música ficam sempre depois dos demais, por isso um efeito animado novo desloca a numeração deles (o Giroflex, por exemplo, empurrou os de música do 11–17 para o 12–18). Ajuste `FIRST_AUDIO_MODE`, `MODE_BEAT_RIPPLES` e `NUM_MODES` no firmware. A placa informa `NUM_MODES` à página, que avisa se a lista dela tiver outro tamanho.
 
 O código valida várias opções na compilação e mostra um erro claro quando o valor é inválido (por exemplo, `LED_PIN` entre 11 e 19 ou `BLE_TX_DBM` fora da lista).
 
@@ -326,6 +338,9 @@ Depois da primeira gravação por USB, é possível atualizar o firmware sem cab
 3. Na página, abra o cartão **Atualização do firmware**, escolha o arquivo, informe a `OTA_PASS` e toque em **Atualizar a placa**.
 
 Durante a atualização a fita mostra uma barra azul de progresso. Ao terminar fica verde, e vermelha indica erro. Pacotes perdidos são reenviados, e a placa só troca de programa depois de conferir o SHA-256 do arquivo inteiro. Se a transferência falhar, o programa anterior continua.
+
+> [!TIP]
+> A página se atualiza sozinha pela internet, mas a placa não. Ao publicar uma versão nova, atualize também o firmware. Enquanto os dois forem diferentes, a página avisa e continua funcionando, inclusive para enviar a atualização.
 
 A velocidade depende do aparelho e do sinal, e ainda não foi medida em placa. Se o firmware novo iniciar mas não anunciar o Bluetooth, será preciso gravar pelo cabo USB.
 
@@ -366,11 +381,14 @@ Este projeto foi pensado para uso **doméstico**.
 | A placa não aparece na lista | Confira o Bluetooth do aparelho, chegue mais perto e veja se já há 3 aparelhos conectados. No Android 11 ou anterior, ligue a localização. Reinicie a placa |
 | Aparece "Este navegador não tem Web Bluetooth" ou "só funciona em páginas seguras" | Use um navegador da tabela [Navegadores compatíveis](#navegadores-compatíveis) e abra a página pelo endereço `https://` |
 | Toquei em **Conectar** e a lista de dispositivos não aparece (iPhone) | Em **Ajustes > Bluefy**, confirme que o Bluetooth está permitido. Feche o Bluefy por completo e abra o link de novo. Se a placa não aparecer, toque em **Mostrar todos os dispositivos** e escolha `LED-Controller` |
-| A página mostra "Algo deu errado ao carregar" ou "A página não terminou de carregar" | Feche o navegador, abra o link de novo e atualize a página. No fim da tela inicial há um pequeno "v" com o número da versão da página, útil para conferir se o navegador está com a versão nova |
+| A página mostra "A página não carregou direito" | Feche o navegador, abra o link de novo e atualize a página. No fim da tela inicial há um pequeno "v" com o número da versão da página, útil para conferir se o navegador está com a versão nova |
+| A página fica em "Reconectando..." | A placa está desligada, reiniciando ou longe. A página continua tentando; para desistir, toque em **Cancelar e escolher outra placa** |
+| "A conexão foi encerrada. Toque em Entrar para conectar de novo" | A placa desconecta quem fica 2 minutos na tela de login, para liberar a vaga. Digite a senha e toque em **Entrar** |
+| "A placa está com um firmware de outra versão" | Grave o firmware da mesma versão da página, pelo cabo ou pelo cartão **Atualização do firmware**. Até lá, os efeitos podem aparecer trocados |
 | A página conecta e cai | Chegue mais perto, aumente a potência no cartão **Bluetooth** e use uma fonte melhor. No computador, desligue e ligue o Bluetooth |
 | Depois de atualizar o firmware, a página não acha as características | Desligue e ligue o Bluetooth do aparelho (alguns sistemas guardam a lista antiga de serviços) |
 | A lista do navegador mostra o nome antigo da placa | O sistema guarda o nome por um tempo. Desligue e ligue o Bluetooth |
-| "A página e o firmware são de versões diferentes" | Publique a página e grave o firmware da mesma versão. Recarregue a página |
+| "A página e o firmware são de versões diferentes" (e a página não conecta) | O formato das mensagens mudou entre as versões. Recarregue a página e, se continuar, grave pelo cabo USB o firmware da mesma versão da página |
 | As cores aparecem trocadas | Em `LED_TYPE`, troque `NEO_GRB` por `NEO_RGB` (ou outra ordem) |
 | A fita não acende | Confira o GND em comum, o pino escolhido no cartão **Fita de LEDs**, a quantidade de LEDs e se o fio está no pino de dados (DIN) |
 | A fita só acende no pino antigo depois de trocar o pino | Passe o fio de dados para o pino novo. Se persistir, desligue a placa da USB e ligue de novo |
@@ -403,8 +421,8 @@ Antes do login só valem `nonce` e `auth`.
 |---------|--------|----------------|
 | `nonce` | Pede o desafio e o salt | `nonce` ou `locked` |
 | `auth u=&r=` | Login: `r = HMAC(K, "auth\|" + nonce)` | `auth`, e depois `state` e `status` |
-| `set on=&r=&g=&b=&br=&sp=&mode=&pin=` | Altera a fita (envie só o que mudou) | nenhuma (os outros aparelhos recebem `state`) |
-| `state` / `status` | Estado da fita / do Bluetooth | `state` / `status` |
+| `set on=&r=&g=&b=&br=&sp=&mode=&pin=` | Altera a fita (envie só o que mudou) | nenhuma (os outros aparelhos recebem `state`). Durante uma atualização o comando é ignorado e a resposta é `state` |
+| `state` / `status` | Estado da fita (inclui `modes`, o total de efeitos) / do Bluetooth (inclui `fw`, a versão do firmware) | `state` / `status` |
 | `leds n=` | Troca a quantidade de LEDs | `leds` |
 | `passwd nu=&ns=&c=&r=` | Troca usuário e senha | `passwd` |
 | `name h=` | Nome da placa (UTF-8 em hexadecimal) | `name` |
@@ -426,11 +444,12 @@ Para testar a página no computador, sirva a pasta `docs/` em `localhost` (por e
 
 Sobre a página (`docs/index.html`):
 
-- O script principal fica dentro de uma função própria, para os nomes dele não colidirem com scripts que alguns navegadores injetam (como o Bluefy). Um pequeno script separado, no começo, avisa na tela se o principal não carregar.
+- O script principal fica dentro de uma função própria, para os nomes dele não colidirem com scripts que alguns navegadores injetam (como o Bluefy). Um pequeno script separado, no começo, avisa na tela se o principal não chegar ao fim (`mainReady`). Erros de scripts injetados não contam.
 - As mensagens de erro mostradas à pessoa são curtas e em português. Os detalhes técnicos vão para o console do navegador.
 - Os navegadores nem sempre têm os métodos novos de escrita do Web Bluetooth (`writeValueWithResponse` e `writeValueWithoutResponse`, por exemplo no Bluefy). Quando faltam, a página usa o método antigo `writeValue`.
 - Se a lista filtrada de dispositivos não funcionar no navegador, o botão **Mostrar todos os dispositivos** procura sem filtro.
-- `PAGE_VERSION`, no fim do script, é o número exibido na tela inicial. Ele não tem relação com `PROTOCOL_VERSION`.
+- `PAGE_VERSION` (na página) e `FW_VERSION` (no firmware) são só informativos: aumente os dois juntos a cada versão. Eles não têm relação com `PROTOCOL_VERSION`, que só muda quando o formato das mensagens deixa de ser compatível.
+- `docs/sw.js` guarda a página no aparelho. Com internet, ele sempre confere se há versão nova; se a rede demorar mais de 4 segundos, abre a cópia guardada e deixa a versão nova para a próxima vez.
 
 ## Estrutura do repositório
 
@@ -441,6 +460,8 @@ Sobre a página (`docs/index.html`):
 ├── docs/
 │   ├── index.html      (página de controle, publicada no GitHub Pages)
 │   └── sw.js           (faz a página abrir sem internet depois da 1ª visita)
+├── imagens/
+│   └── tela.png        (imagem usada neste README)
 └── led_ble_control/
     └── led_ble_control.ino
 ```
@@ -449,15 +470,41 @@ O arquivo `LICENSE` contém o texto completo da GNU GPL v3.
 
 ## Estado dos testes
 
-**Em placa, pelo autor**: o projeto foi compilado, gravado e usado, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Não houve um registro detalhado, aparelho por aparelho.
+**Em placa, pelo autor**: as versões anteriores à 1.4.0 foram compiladas, gravadas e usadas, com a página aberta no iPhone (Bluefy) e em outros aparelhos. Não houve um registro detalhado, aparelho por aparelho. A 1.4.0 ainda precisa dessa conferência.
 
-**Em simulação, no computador**: o firmware também foi compilado contra imitações das bibliotecas e do hardware, e usado com a página real em um navegador Chromium com Bluetooth simulado, em três tamanhos de pacote Bluetooth. Login, comandos, efeitos, áudio, vários aparelhos, troca de pino com reinício, troca de senha, potência e atualização do firmware (inclusive com pacotes perdidos) passaram. Esses testes não substituem a placa: por exemplo, o tempo real da atualização e a memória com fitas longas só podem ser conferidos nela.
+**Em simulação, no computador**: o firmware também é compilado contra imitações das bibliotecas e do hardware, e usado com a página real em um navegador Chromium com Bluetooth simulado, em quatro tamanhos de pacote Bluetooth. Login, comandos, efeitos, áudio, vários aparelhos, troca de pino com reinício, troca de senha, potência e atualização do firmware (inclusive com pacotes perdidos) passaram, assim como os casos corrigidos na 1.4.0. Esses testes não substituem a placa: por exemplo, o tempo real da atualização e a memória com fitas longas só podem ser conferidos nela.
 
 **Ainda falta medir**: o alcance, a velocidade e a confiabilidade da atualização pelo Bluetooth, o comportamento com fitas longas, o microfone e a captura de áudio no Bluefy, e a extensão beacio no Safari.
 
+## Versões
+
+### 1.4.0
+
+Revisão geral do projeto.
+
+- **Firmware**
+  - Corrigido: a atualização pelo Bluetooth podia, em casos raros, ser cancelada por "tempo demais" com a transferência andando.
+  - Corrigido: ao escolher o Scanner, um trecho inteiro da fita acendia de uma vez. Agora todo efeito começa do início.
+  - Corrigido: o Giroflex perdia piscadas em fitas com mais de 512 LEDs (`MAX_LEDS` aumentado) em velocidade alta.
+  - Corrigido: em fitas longas e velocidade alta, os Fogos de artifício e as Ondas na batida ficavam mais lentos que em fitas curtas.
+  - Novo: com a fita parada, o quadro é reenviado a cada segundo.
+  - Mais robustez: uma conexão nova nunca herda o login da anterior, valores que não são números são ignorados e um aparelho que sumiu não trava mais a animação por um instante.
+- **Página**
+  - Corrigido: erros de scripts que o navegador injeta (como no Bluefy) mostravam um aviso de falha mesmo com a página funcionando.
+  - Corrigido: o aviso de versões incompatíveis sumia antes de ser lido.
+  - Corrigido: uma mudança feita em outro aparelho se perdia se chegasse enquanto você mexia num controle.
+  - Corrigido: a potência escolhida na lista podia ser desfeita antes de você tocar em testar.
+  - Novo: botão para cancelar a reconexão, versão do firmware no cartão **Bluetooth** e aviso quando a placa tem outra versão.
+  - Versões novas da página aparecem no primeiro acesso com internet, e a página abre mesmo com a rede lenta.
+  - Uma tela de login esquecida não ocupa mais uma vaga da placa. As cores prontas e os controles funcionam com teclado e leitor de tela.
+
+### 1.3 e anteriores
+
+Primeiras versões Bluetooth, com suporte ao Bluefy e o efeito Giroflex da polícia.
+
 ## Autoria
 
-Projeto criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5**, assistente de inteligência artificial da Anthropic, que colaborou na escrita do código e desta documentação.
+Projeto criado por **Igor Isaias Banlian**, com a ajuda do **Claude Sonnet 5.5** e do **Claude Opus 5.6**, modelos de inteligência artificial da Anthropic, que colaboraram na escrita do código e desta documentação.
 
 ## Licença
 

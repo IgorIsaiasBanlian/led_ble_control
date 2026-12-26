@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   LED BLE Control - página de controle por Web Bluetooth
-  Autoria: Igor Isaias Banlian, com a ajuda do Claude Sonnet 5.5 (Anthropic).
+  Autoria: Igor Isaias Banlian, com a ajuda do Claude Sonnet 5.5 e do Claude Opus 5.6 (Anthropic).
   Copyright (C) 2026 Igor Isaias Banlian
   SPDX-License-Identifier: GPL-3.0-only
 -->
@@ -10,6 +10,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Controle de LEDs</title>
+<meta name="description" content="Controle uma fita de LEDs RGB com ESP32-C3 por Bluetooth, direto do navegador.">
+<meta name="theme-color" content="#10121a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a1e2b'/%3E%3Ccircle cx='8' cy='16' r='4' fill='%23ff5b6e'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%233dff9a'/%3E%3Ccircle cx='24' cy='16' r='4' fill='%237c5cff'/%3E%3C/svg%3E">
 <style>
   :root{--bg:#10121a;--card:#1a1e2b;--fg:#eef0f6;--mut:#8a90a6;--acc:#7c5cff;}
   *{box-sizing:border-box}
@@ -32,16 +35,17 @@
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .m.sel{background:var(--acc)}
   .sw{display:flex;gap:8px;margin-top:10px}
-  .sw span{flex:1;height:34px;border-radius:10px;cursor:pointer;border:2px solid #0004}
+  .sw button{flex:1;height:34px;padding:0;border-radius:10px;border:2px solid #0004}
   .vu{height:10px;border-radius:6px;background:#0005;margin:12px 0;overflow:hidden}
   .vu i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3dff9a,#ffe000,#ff3b3b)}
   .note{font-size:.8rem;color:var(--mut);margin-top:10px;line-height:1.35}
   .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.9rem;color:var(--mut)}
   button:disabled{opacity:.4;cursor:default}
-  body.loading .wrap{opacity:.45;pointer-events:none}
-  #login{display:none;width:100%;max-width:380px;margin:10vh auto 0}
-  body.anon #login{display:block}
-  body.anon .wrap{display:none}
+  button:focus-visible,summary:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  body.loading .card{opacity:.45;pointer-events:none}
+  #bCancel{display:block;margin:0 auto 14px}
+  #bCancel[hidden]{display:none}
+  #verNote{border:1px solid #ffe00066;line-height:1.35;font-size:.9rem}
   .lcard{background:var(--card);border-radius:16px;padding:24px}
   input[type=text],input[type=password],input[type=number]{width:100%;background:#0004;border:1px solid #ffffff22;border-radius:10px;
        padding:12px;color:var(--fg);font:inherit;margin-top:10px;outline:none}
@@ -66,7 +70,7 @@
     <h1>Controle da Fita de LEDs</h1>
     <div class="note" style="text-align:center;margin:4px 0 14px">Ligue a placa e fique perto dela</div>
     <button id="bConnect" class="primary" style="width:100%">Conectar por Bluetooth</button>
-    <div class="err" id="cerr"></div>
+    <div class="err" id="cerr" role="status"></div>
     <button id="bAll" style="width:100%;margin-top:8px;display:none">Mostrar todos os dispositivos</button>
     <div class="note" id="compat"></div>
     <div class="note" id="diag"></div>
@@ -81,27 +85,29 @@
     <label class="chk"><input type="checkbox" id="lrem" checked> Manter conectado neste aparelho</label>
     <button id="lbtn" class="primary" style="width:100%;margin-top:14px">Entrar</button>
     <button id="lback" style="width:100%;margin-top:8px">Escolher outra placa</button>
-    <div class="err" id="lerr"></div>
+    <div class="err" id="lerr" role="status"></div>
   </div>
 </div>
 <div class="wrap">
   <h1>Controle da Fita de LEDs</h1>
-  <div id="conn">Conectando...</div>
+  <div id="conn" role="status">Conectando...</div>
   <div id="netinfo"></div>
+  <button id="bCancel" hidden>Cancelar e escolher outra placa</button>
+  <div class="card" id="verNote" hidden></div>
 
   <div class="card"><button id="pwr">...</button></div>
 
   <div class="card">
     <div class="row"><span>Cor</span></div>
-    <input type="color" id="color" value="#ff0078" autocomplete="off">
+    <input type="color" aria-label="Cor da fita" id="color" value="#ff0078" autocomplete="off">
     <div class="sw" id="sw"></div>
   </div>
 
   <div class="card">
     <div class="row"><span>Brilho</span><b id="brv">0%</b></div>
-    <input type="range" id="br" min="0" max="100" autocomplete="off">
+    <input type="range" aria-label="Brilho" id="br" min="0" max="100" autocomplete="off">
     <div class="row" style="margin-top:14px"><span>Velocidade (efeitos)</span><b id="spv">0</b></div>
-    <input type="range" id="sp" min="1" max="100" autocomplete="off">
+    <input type="range" aria-label="Velocidade dos efeitos" id="sp" min="1" max="100" autocomplete="off">
   </div>
 
   <div class="card">
@@ -120,19 +126,19 @@
     <div class="row"><span>Efeito musical</span></div>
     <div class="grid" id="modesA"></div>
     <div class="row" style="margin-top:14px"><span>Sensibilidade (e das batidas)</span><b id="sev">50</b></div>
-    <input type="range" id="se" min="0" max="100" value="50" autocomplete="off">
+    <input type="range" aria-label="Sensibilidade ao som" id="se" min="0" max="100" value="50" autocomplete="off">
     <label class="chk"><input type="checkbox" id="auto" checked autocomplete="off"> Ajuste automático de ganho</label>
     <div class="note" id="amsg"></div>
   </div>
 
   <div class="card">
     <div class="row"><span>Fita de LEDs</span><b id="nledInfo"></b></div>
-    <input id="nled" type="number" inputmode="numeric" min="1" max="512" step="1" autocomplete="off" placeholder="Quantidade de LEDs">
+    <input id="nled" aria-label="Quantidade de LEDs" type="number" inputmode="numeric" min="1" max="512" step="1" autocomplete="off" placeholder="Quantidade de LEDs">
     <button id="bN" style="width:100%;margin-top:8px">Aplicar quantidade</button>
     <div class="note" id="nMsg"></div>
     <div class="note">Ao trocar, a fita é apagada e todos os efeitos se adaptam ao novo comprimento. O máximo oferecido depende da memória livre da placa. Cada LED pode puxar até 60 mA no branco total: confira se a sua fonte aguenta a quantidade escolhida.</div>
     <div class="row" style="margin-top:18px"><span>Pino de dados da fita</span><b id="pinInfo"></b></div>
-    <select id="pinSel" autocomplete="off"></select>
+    <select id="pinSel" aria-label="Pino de dados da fita" autocomplete="off"></select>
     <button id="bPin" style="width:100%;margin-top:8px">Aplicar pino e reiniciar a placa</button>
     <div class="note" id="pinMsg"></div>
     <div class="note">É o pino da placa onde está ligado o fio de dados (DIN) da fita. Ao aplicar, a placa reinicia sozinha e a página reconecta em alguns segundos: depois, passe o fio para o pino escolhido. Os pinos 9 (botão BOOT), 11 a 19 (memória e USB) e o do botão físico não aparecem na lista.</div>
@@ -145,7 +151,7 @@
     <button id="bName" style="width:100%;margin-top:8px">Salvar nome</button>
     <div class="note" id="nameMsg"></div>
     <div class="row" style="margin-top:18px"><span>Potência do rádio da placa</span></div>
-    <select id="pow" autocomplete="off"></select>
+    <select id="pow" aria-label="Potência do rádio" autocomplete="off"></select>
     <button id="bPow" style="width:100%;margin-top:8px">Testar esta potência</button>
     <button id="bPowKeep" class="primary" style="width:100%;margin-top:8px;display:none">Manter esta potência</button>
     <div class="note" id="powMsg"></div>
@@ -157,7 +163,7 @@
     <div class="row"><span>Atualização do firmware</span></div>
     <details>
       <summary class="sum">Enviar um arquivo .bin pelo Bluetooth</summary>
-      <input id="otaFile" type="file" accept=".bin">
+      <input id="otaFile" aria-label="Arquivo do firmware (.bin)" type="file" accept=".bin">
       <input id="otaPass" type="password" placeholder="Senha de atualização (OTA_PASS)" autocomplete="off">
       <button id="bOta" style="width:100%;margin-top:12px">Atualizar a placa</button>
       <progress id="otaBar" max="100" value="0" hidden></progress>
@@ -187,26 +193,23 @@
 </div>
 
 <script id="early">
-// Pequeno script de segurança, separado do principal: se o principal não carregar (navegador antigo, erro
-// inesperado), o toque em "Conectar" mostra um aviso em vez de não fazer nada. Os detalhes técnicos vão para o console.
-window.pageError = "";
-window.mainRan = false;
-function earlyShow(t){ var e = document.getElementById("cerr"); if(e) e.textContent = t; }
+// Pequeno script de segurança, separado do principal: se o principal não chegar ao fim (navegador antigo, erro inesperado),
+// a tela inicial mostra um aviso em vez de ficar muda. Erros de scripts que o próprio navegador injeta na página não
+// contam: vão só para o console, porque a página funciona mesmo com eles.
+window.mainReady = false;                      // o script principal muda para true na última linha
+function earlyCheck(){
+  if(!window.mainReady) document.getElementById("cerr").textContent =
+    "A página não carregou direito. Feche o navegador, abra o link de novo e, se continuar, atualize a página.";
+}
 window.addEventListener("error", function(e){
-  var where = e.filename ? " [" + String(e.filename).split("/").pop() + ":" + e.lineno + ":" + e.colno + "]" : "";
-  var stack = e.error && e.error.stack ? " | " + String(e.error.stack).slice(0, 300) : "";
-  window.pageError = e.message + where + stack;
-  if(window.console) console.log("Erro na página:", window.pageError);
-  earlyShow("Algo deu errado ao carregar a página. Feche o navegador, abra o link de novo e, se continuar, atualize a página.");
+  if(window.console) console.log("Erro na página:", e.message, e.filename ? e.filename + ":" + e.lineno : "", e.error && e.error.stack || "");
 });
-document.getElementById("bConnect").addEventListener("click", function(){
-  if(!window.mainRan) earlyShow("A página não terminou de carregar. Feche o navegador, abra o link de novo e, se continuar, atualize a página.");
-});
+window.addEventListener("load", earlyCheck);
+document.getElementById("bConnect").addEventListener("click", earlyCheck);
 </script>
 <script>
 // Script principal. Fica dentro de uma função própria para os nomes daqui não colidirem com scripts que alguns
 // navegadores injetam na página (como o Bluefy). O "})();" do fim fecha esta função.
-window.mainRan = true;
 (function(){
 const $ = id => document.getElementById(id);
 
@@ -283,13 +286,15 @@ const audNames = ["VU (barra)","Espectro","Pulso (graves)","VU do centro","VU po
                   "Ondas na batida","Cor pelo som"];
 const FIRST_AUDIO = fxNames.length;      // 12: a partir daqui os efeitos reagem ao áudio
 const modes = fxNames.concat(audNames);
+const PAGE_VERSION = "1.4.0";            // aparece na tela inicial e no cartão Bluetooth (o firmware tem a dele: FW_VERSION)
 // Cores primárias RGB (vermelho, verde, azul), secundárias CMY (ciano, magenta, amarelo) e branco
-const presets = ["#ff0000","#00ff00","#0000ff","#00ffff","#ff00ff","#ffff00","#ffffff"];
+const presets = [["#ff0000","Vermelho"],["#00ff00","Verde"],["#0000ff","Azul"],["#00ffff","Ciano"],["#ff00ff","Magenta"],["#ffff00","Amarelo"],["#ffffff","Branco"]];
 let st = {on:1,r:255,g:0,b:120,br:60,mode:0,sp:50,n:32,nmax:512};
 let nDirty = false;                      // true enquanto você está digitando a quantidade de LEDs
 let nredShown = false;                   // true depois de avisar que o boot reduziu a quantidade de LEDs
 let pinDirty = false, pinKey = "";       // pino: true enquanto você escolhe na lista; pinKey = lista de pinos já exibida
-let pend = {}, lastSend = 0, tm = null, lastUser = 0, setBusy = false;
+let powDirty = false;                    // potência: true depois que você escolhe um valor na lista e até testar
+let pend = {}, lastSend = 0, tm = null, lastUser = 0, setBusy = false, syncT = null;
 
 function hex(r,g,b){return "#"+[r,g,b].map(v=>v.toString(16).padStart(2,"0")).join("");}
 function rgb(h){return {r:parseInt(h.substr(1,2),16),g:parseInt(h.substr(3,2),16),b:parseInt(h.substr(5,2),16)};}
@@ -324,7 +329,7 @@ function render(){
     $("pinInfo").textContent = "GPIO " + st.pin;
     if(!pinDirty) $("pinSel").value = String(st.pin);
   }
-  document.querySelectorAll(".m").forEach((b,i)=>b.classList.toggle("sel", i===st.mode));
+  document.querySelectorAll(".m").forEach((b,i)=>{ b.classList.toggle("sel", i===st.mode); b.setAttribute("aria-pressed", i===st.mode); });
 }
 
 // ---------------------------- Bluetooth ----------------------------
@@ -388,17 +393,27 @@ function onNotify(e){
 }
 function onMessage(j){
   if(j.t === "state"){
+    // Se você está mexendo agora, este estado já nasceu velho (atrapalharia o slider): pede outro assim que você parar
+    clearTimeout(syncT);
     if(Date.now() - lastUser > 300 || document.body.classList.contains("loading")){
       st = Object.assign(j, pend);            // preserva o que foi mexido e ainda não foi enviado
       document.body.classList.remove("loading");
+      verCheck(j.modes);
       render();
-    }
+    }else syncT = setTimeout(() => { if(authed && !otaRunning) send("state").catch(() => {}); }, 500);
   }
   else if(j.t === "status") updateBle(j);
   else if(j.t === "ota") otaEvent(j);
   else if(j.t === "err" && j.err === "auth") authLost();
   else if(j.t === "locked") settle("nonce", j);
   if(j.t !== "locked") settle(j.t, j);
+}
+
+// A página é atualizada sozinha pela internet, a placa não: com firmware antigo, a numeração dos efeitos pode ser outra
+function verCheck(boardModes){
+  const same = boardModes === modes.length;
+  $("verNote").hidden = same;
+  if(!same) $("verNote").textContent = "A placa está com um firmware de outra versão, e alguns efeitos podem aparecer trocados. Atualize o firmware (cartão \"Atualização do firmware\") ou, se ele já for o mais novo, recarregue esta página.";
 }
 
 async function link(){
@@ -423,9 +438,15 @@ async function link(){
 
 function onGone(){
   authed = false; setBusy = false; audioBusy = false;
+  clearTimeout(syncT);
   failWaiters();
   if(!wantLink) return;
+  if(document.body.classList.contains("anon")){      // parado na tela de login: não fica ocupando uma vaga da placa à toa
+    $("lerr").textContent = "A conexão foi encerrada. Toque em Entrar para conectar de novo.";
+    return;
+  }
   $("conn").textContent = "Reconectando...";
+  $("bCancel").hidden = false;
   document.body.classList.add("loading");
   reconnect(1000);
 }
@@ -448,6 +469,12 @@ function showStart(msg){
   failWaiters();
   if(dev && dev.gatt.connected) dev.gatt.disconnect();
   dev = null;
+  // a próxima placa pode ser outra: nada do que ficou pela metade vale para ela
+  clearTimeout(tm); clearTimeout(syncT); tm = null; pend = {}; st.pins = null; st.nred = 0;
+  nDirty = pinDirty = powDirty = nredShown = false;
+  powDone();
+  ["nMsg","pinMsg","nameMsg","powMsg","pwmsg","otaMsg"].forEach(id => { $(id).textContent = ""; });
+  $("bCancel").hidden = true;
   document.body.className = "off";
   $("bConnect").disabled = false;
   $("cerr").textContent = msg || "";
@@ -485,7 +512,7 @@ async function connect(all){
   say("Conectando...");
   wantLink = true;
   for(let i = 0; i < 3; i++){                      // a 1ª conexão no Android às vezes falha: tenta de novo
-    try{ await link(); say(""); return; }
+    try{ await link(); if(wantLink) say(""); return; }   // wantLink false: startSession voltou à tela inicial com um aviso
     catch(e){
       if(i === 2){ if(window.console) console.log("conexão:", errText(e)); showStart("Não foi possível conectar. Chegue mais perto da placa e tente de novo."); $("bAll").style.display = ""; }
       else await sleepMs(600);
@@ -496,6 +523,7 @@ $("bConnect").onclick = () => connect(false);
 $("bAll").onclick = () => connect(true);
 $("bDisc").onclick = () => showStart("");
 $("lback").onclick = () => showStart("");
+$("bCancel").onclick = () => showStart("");
 
 // ---------------------------- Envio dos comandos ----------------------------
 // Coalescência: no máximo 1 mensagem a cada ~30 ms, sempre com o valor mais recente
@@ -525,9 +553,9 @@ modes.forEach((n,i)=>{
   };
   (i < FIRST_AUDIO ? $("modes") : $("modesA")).appendChild(b);
 });
-presets.forEach(c=>{
-  const s = document.createElement("span");
-  s.style.background = c;
+presets.forEach(([c, name])=>{
+  const s = document.createElement("button");
+  s.style.background = c; s.title = name; s.setAttribute("aria-label", name);
   s.onclick = ()=>{ const v=rgb(c); st.r=v.r; st.g=v.g; st.b=v.b; st.on=1; render(); tx({r:v.r,g:v.g,b:v.b,on:1}); };
   $("sw").appendChild(s);
 });
@@ -574,7 +602,7 @@ $("bN").onclick = async () => {
     if(j.ok) msg("Pronto: a fita agora tem " + st.n + (st.n === 1 ? " LED." : " LEDs."));
     else if(j.err === "mem") msg("Memória insuficiente para " + v + " LEDs. A fita continua com " + st.n + ". O máximo possível agora é " + st.nmax + ".");
     else msg("Não foi possível aplicar a quantidade.");
-  }catch(e){ msg("Erro de comunicação com o dispositivo."); }
+  }catch(e){ msg("Não foi possível falar com a placa. Tente de novo."); }
 };
 
 // ---------------------------- Áudio / VU ----------------------------
@@ -695,6 +723,17 @@ function stopAudio(){
   $("astat").textContent = "Parado";
 }
 
+// Evita que a tela do celular apague (o navegador perderia o microfone). O sistema solta a trava quando a página sai da
+// frente, então ela é pedida de novo quando você volta.
+async function keepAwake(){
+  try{
+    if(!navigator.wakeLock || !an) return;
+    const l = await navigator.wakeLock.request("screen");
+    if(an) wlock = l; else l.release();
+  }catch(e){}
+}
+document.addEventListener("visibilitychange", () => { if(!document.hidden) keepAwake(); });
+
 async function startAudio(kind){
   if(!navigator.mediaDevices){ amsg("Este navegador só libera o áudio em páginas seguras (HTTPS)."); return; }
   stopAudio();
@@ -730,13 +769,14 @@ async function startAudio(kind){
 
     // Relógio num Worker: não é desacelerado quando a guia fica em segundo plano
     const blob = new Blob(["setInterval(function(){postMessage(0)},25)"], {type:"text/javascript"});
-    wk = new Worker(URL.createObjectURL(blob));
+    const burl = URL.createObjectURL(blob);
+    wk = new Worker(burl);
+    URL.revokeObjectURL(burl);
     wk.onmessage = audioTick;
 
     abase = kind === "screen" ? "Capturando áudio" : "Microfone ativo";
     $("astat").textContent = abase;
-    // Evita que a tela do celular apague (o navegador perderia o microfone)
-    try{ if(navigator.wakeLock) wlock = await navigator.wakeLock.request("screen"); }catch(e){}
+    keepAwake();
     if(st.mode < FIRST_AUDIO){ st.mode = FIRST_AUDIO; st.on = 1; render(); tx({mode:FIRST_AUDIO, on:1}); }
   }catch(e){
     if(window.console) console.log("áudio:", errText(e));
@@ -814,6 +854,7 @@ async function doAuth(u, k, nonce){
   return r;
 }
 function enterApp(){
+  $("bCancel").hidden = true;
   document.body.className = st && st.pins ? "" : "loading";
   $("conn").textContent = "Conectado";
   $("whoami").textContent = auth.u;
@@ -851,6 +892,12 @@ async function tryLogin(){
   $("lbtn").disabled = true;
   $("lerr").textContent = "Entrando...";
   try{
+    if(!dev.gatt.connected){                         // a placa encerra a conexão de quem demora a entrar
+      await link();
+      if(!document.body.classList.contains("anon")) return;   // entrou com a chave guardada
+      $("lbtn").disabled = true;
+      $("lerr").textContent = "Entrando...";
+    }
     const n = await request("nonce", "nonce");
     if(n.t === "locked"){ showLogin("Muitas tentativas. Aguarde " + n.wait + " s."); return; }
     const k = toHex(deriveKey(n.salt, u, p));
@@ -862,7 +909,7 @@ async function tryLogin(){
       enterApp();
     }else showLogin(r.wait ? "Muitas tentativas. Aguarde " + r.wait + " s." : "Usuário ou senha incorretos.");
   }catch(e){
-    showLogin("Não foi possível falar com o dispositivo.");
+    if(wantLink) showLogin("Não foi possível falar com a placa. Chegue mais perto e tente de novo.");
   }
 }
 $("lbtn").onclick = tryLogin;
@@ -905,7 +952,7 @@ $("bPw").onclick = async () => {
     }else if(r.err === "creds") msg("Senha atual incorreta.");
     else if(r.err === "locked") msg("Muitas tentativas. Aguarde um pouco.");
     else msg("Não foi possível alterar a senha.");
-  }catch(e){ msg("Erro de comunicação com o dispositivo."); }
+  }catch(e){ msg("Não foi possível falar com a placa. Tente de novo."); }
 };
 
 // ---------------------------- Cartão Bluetooth ----------------------------
@@ -922,9 +969,10 @@ function updateBle(s){
   let card = "Conectado a: " + name + "\n" + s.n + " aparelho(s) conectado(s)";
   if(s.rssi) card += "\nSinal do seu aparelho, medido pela placa: " + s.rssi + " dBm";
   card += "\nPotência do rádio: " + dbmText(s.dbm);
+  card += "\nVersões: firmware " + (s.fw || "anterior à 1.4.0") + " · página " + PAGE_VERSION;
   if(s.txauto) card += "\nA placa reduziu a potência sozinha por causa de quedas de tensão (reinício por brownout). Use uma fonte/cabo melhores ou ajuste abaixo.";
   $("bleStat").textContent = card;
-  if(!powBusy && document.activeElement !== $("pow")) $("pow").value = String(s.dbm);
+  if(!powBusy && !powDirty) $("pow").value = String(s.dbm);
   $("otaCard").hidden = !s.ota;
   $("infoBox").hidden = !s.debug;
 }
@@ -937,7 +985,7 @@ $("bName").onclick = async () => {
     const r = await request("name h=" + toHex(bytes), "name");
     if(r.ok){ $("bname").value = ""; msg("Nome salvo. A lista do navegador pode mostrar o nome antigo por um tempo."); }
     else msg("A placa recusou esse nome.");
-  }catch(e){ msg("Erro de comunicação com o dispositivo."); }
+  }catch(e){ msg("Não foi possível falar com a placa. Tente de novo."); }
 };
 
 [[-12, "mínima"], [-6, ""], [0, ""], [3, ""], [9, "padrão"], [15, ""], [18, "máxima"]].forEach(o => {
@@ -945,6 +993,7 @@ $("bName").onclick = async () => {
   op.value = String(o[0]); op.textContent = dbmText(o[0]) + (o[1] ? " (" + o[1] + ")" : "");
   $("pow").appendChild(op);
 });
+$("pow").onchange = () => { powDirty = true; };
 function powDone(){
   clearInterval(powTimer); powBusy = false; $("bPowKeep").style.display = "none";
 }
@@ -954,7 +1003,7 @@ $("bPow").onclick = async () => {
     const j = await request("power q=" + $("pow").value, "power");
     if(!j.ok){ msg("A placa recusou esse valor."); return; }
     let left = j.sec;
-    powBusy = true;
+    powBusy = true; powDirty = false;
     $("bPowKeep").style.display = "block";
     clearInterval(powTimer);
     const tick = () => {
@@ -967,7 +1016,7 @@ $("bPow").onclick = async () => {
     };
     tick();
     powTimer = setInterval(tick, 1000);
-  }catch(e){ msg("Erro de comunicação com o dispositivo."); }
+  }catch(e){ msg("Não foi possível falar com a placa. Tente de novo."); }
 };
 $("bPowKeep").onclick = async () => {
   const msg = t => { $("powMsg").textContent = t; };
@@ -1055,7 +1104,7 @@ async function otaRun(data, pass){
     }
   }
   if(ota.err) msg(OTA_ERRORS[ota.err.err] || "A atualização falhou.");
-  else{ $("otaBar").value = 100; msg("Atualização concluída. A placa está reiniciando e a página reconecta sozinha."); }
+  else{ $("otaBar").value = 100; $("otaPass").value = ""; msg("Atualização concluída. A placa está reiniciando e a página reconecta sozinha."); }
 }
 $("bOta").onclick = async () => {
   const msg = t => { $("otaMsg").textContent = t; };
@@ -1112,14 +1161,13 @@ $("bInfo").onclick = async () => {
         "\nCPU: " + j.cpu + " MHz · desenhar um quadro leva " + j.frameUs + " µs (" + cpu.toFixed(1) + "% do intervalo de " + j.frameMs + " ms)" +
         "\nTemperatura do chip: " + (j.temp ? j.temp.toFixed(1) + " °C (sensor interno, valor aproximado)" : "indisponível") +
         "\nPlaca ligada há " + fmtUp(j.up) + " · último reinício: " + rstText(j.rr));
-  }catch(e){ out("Erro de comunicação com o dispositivo."); }
+  }catch(e){ out("Não foi possível falar com a placa. Tente de novo."); }
 };
 
 // ---------------------------- Início ----------------------------
 window.addEventListener("load", () => { if(!document.body.classList.contains("loading")) render(); });
 render();
-// Aviso discreto na tela inicial (Bluetooth desligado ou bloqueado) e a versão da página, útil ao pedir ajuda
-const PAGE_VERSION = "1.3";
+// Rodapé da tela inicial: a versão da página (útil ao pedir ajuda) e um aviso se o Bluetooth estiver desligado ou bloqueado
 function diag(extra){ $("diag").textContent = extra ? extra + " (v" + PAGE_VERSION + ")" : "v" + PAGE_VERSION; }
 window.addEventListener("unhandledrejection", e => { if(window.console) console.log("erro:", errText(e.reason)); });
 function noBluetoothText(){
@@ -1131,9 +1179,8 @@ function noBluetoothText(){
 function checkBluetooth(){
   const bt = navigator.bluetooth;
   $("compat").textContent = bt ? "" : noBluetoothText();
-  if(!bt){ diag(""); return; }
   diag("");
-  if(bt.getAvailability) bt.getAvailability()
+  if(bt && bt.getAvailability) bt.getAvailability()
     .then(ok => diag(ok ? "" : "O Bluetooth parece desligado ou bloqueado: ligue-o e permita o acesso a este navegador."))
     .catch(() => diag(""));
 }
@@ -1141,6 +1188,7 @@ checkBluetooth();
 window.addEventListener("load", () => setTimeout(checkBluetooth, 1000));
 // Guarda a página no aparelho, para abrir mesmo sem internet depois da 1ª visita
 if("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.mainReady = true;                 // chegou ao fim: o script de segurança não precisa avisar nada
 })();
 </script>
 </body>
